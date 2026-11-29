@@ -1,0 +1,66 @@
+import { describe, expect, test } from 'vitest';
+import { formatCall, parseCall, spokenWords } from '../src/core/call';
+
+describe('parseCall', () => {
+  test('Deuce Right – Mesh', () => {
+    expect(parseCall('Deuce Right – Mesh')).toEqual({
+      ok: true,
+      call: { formation: 'Deuce', strength: 'R', source: { kind: 'concept', id: 'mesh' }, tags: [] },
+    });
+  });
+  test('Trips Left – Jet – Flood – C Wheel (motion, concept, tag)', () => {
+    const r = parseCall('Trips Left – Jet – Flood – C Wheel');
+    expect(r).toEqual({
+      ok: true,
+      call: {
+        formation: 'Trips', strength: 'L', motion: { type: 'Jet', player: 'Y' },
+        source: { kind: 'concept', id: 'flood' }, tags: [{ player: 'C', routeId: 'wheel' }],
+      },
+    });
+  });
+  test('Bunch Right – 6-2-9 (digits are not split)', () => {
+    expect(parseCall('Bunch Right – 6-2-9')).toMatchObject({
+      ok: true, call: { source: { kind: 'digits', x: 6, y: 2, z: 9 } },
+    });
+  });
+  test('tempo, modifier, plain hyphens and any case', () => {
+    const r = parseCall('go - deuce tight right - x zip - smash');
+    expect(r).toMatchObject({
+      ok: true,
+      call: { tempo: 'Go', formation: 'Deuce', modifier: 'Tight', strength: 'R', motion: { type: 'Zip', player: 'X' }, source: { id: 'smash' } },
+    });
+  });
+  test.each([
+    ['Nope Right – Mesh', /formation/i],
+    ['Deuce – Mesh', /right or left/i],
+    ['Bunch Tight Right – Mesh', /not allowed/i],
+    ['Deuce Right – Nonsense', /nonsense/i],
+    ['Deuce Right', /play/i],
+    ['Deuce Right – Mesh – Stick', /one play/i],
+    ['Deuce Right – 6-2-10', /./],
+    ['', /./],
+  ])('rejects %j', (text, msg) => {
+    const r = parseCall(text);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(msg);
+  });
+});
+
+describe('formatCall', () => {
+  test('round-trips parsed calls', () => {
+    for (const text of ['Deuce Right – Mesh', 'Trips Left – Jet – Flood – C Wheel', 'Bunch Right – 6-2-9', 'Go – Deuce Tight Right – X Zip – Smash']) {
+      const r = parseCall(text);
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(formatCall(r.call)).toBe(text);
+    }
+  });
+});
+
+describe('spokenWords', () => {
+  test('counts words; digits count one each', () => {
+    expect(spokenWords('Deuce Right – Mesh')).toBe(3);
+    expect(spokenWords('Trips Left – Jet – Flood – C Wheel')).toBe(6);
+    expect(spokenWords('Bunch Right – 6-2-9')).toBe(5);
+    expect(spokenWords('Go – Deuce Tight Right – X Zip – Smash – C Wheel')).toBe(9);
+  });
+});
