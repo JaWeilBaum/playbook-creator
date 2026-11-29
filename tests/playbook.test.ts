@@ -1,0 +1,76 @@
+import { describe, expect, test } from 'vitest';
+import { emptyPlaybook, parsePlaybook, serializePlaybook } from '../src/core/playbook';
+import type { Play, Playbook } from '../src/types';
+
+const play = (id: string, over: Partial<Play> = {}): Play => ({
+  id, name: `Play ${id}`, formation: 'Deuce', strength: 'R', source: { kind: 'custom' },
+  tags: [], assignments: [], exchanges: [], launch: 'Quick',
+  read: { preSnap: '', progression: [] }, category: '', situations: [], beats: [], weakVs: [], coachingPoints: '',
+  ...over,
+});
+
+describe('serializePlaybook', () => {
+  test('is stable: serialize → parse → serialize gives identical text', () => {
+    const pb: Playbook = { ...emptyPlaybook(), plays: [play('b'), play('a')] };
+    const once = serializePlaybook(pb);
+    const parsed = parsePlaybook(once);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(serializePlaybook(parsed.playbook)).toBe(once);
+  });
+
+  test('sorts plays by id and ends with a newline, 2-space indent', () => {
+    const text = serializePlaybook({ ...emptyPlaybook(), plays: [play('b'), play('a')] });
+    expect(text.indexOf('"id": "a"')).toBeLessThan(text.indexOf('"id": "b"'));
+    expect(text.endsWith('}\n')).toBe(true);
+    expect(text).toContain('\n  "schemaVersion": 1');
+  });
+
+  test('key order is fixed regardless of insertion order', () => {
+    const a = play('a');
+    const shuffled = Object.fromEntries(Object.entries(a).reverse()) as unknown as Play;
+    const pb1: Playbook = { ...emptyPlaybook(), plays: [a] };
+    const pb2: Playbook = { ...emptyPlaybook(), plays: [shuffled] };
+    expect(serializePlaybook(pb2)).toBe(serializePlaybook(pb1));
+    expect(serializePlaybook(pb1).indexOf('"id"')).toBeLessThan(serializePlaybook(pb1).indexOf('"name"'));
+  });
+
+  test('rounds coordinates to 0.1 yd and never writes -0', () => {
+    const p = play('a', { assignments: [{ player: 'X', custom: [{ x: 1.2345, y: -0.01 }] }] });
+    const text = serializePlaybook({ ...emptyPlaybook(), plays: [p] });
+    expect(text).toContain('"x": 1.2');
+    expect(text).not.toContain('-0,');
+    expect(text).not.toContain('-0\n');
+  });
+
+  test('does not mutate its input', () => {
+    const pb: Playbook = { ...emptyPlaybook(), plays: [play('b'), play('a')] };
+    serializePlaybook(pb);
+    expect(pb.plays.map((p) => p.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('parsePlaybook', () => {
+  test('accepts an empty playbook', () => {
+    expect(parsePlaybook(serializePlaybook(emptyPlaybook())).ok).toBe(true);
+  });
+  test('rejects invalid JSON', () => {
+    const r = parsePlaybook('{nope');
+    expect(r.ok).toBe(false);
+  });
+  test('rejects a wrong structure', () => {
+    expect(parsePlaybook('{"schemaVersion":1,"plays":"x"}').ok).toBe(false);
+    expect(parsePlaybook('[]').ok).toBe(false);
+  });
+  test('rejects duplicate play ids', () => {
+    const text = JSON.stringify({ ...emptyPlaybook(), plays: [play('a'), play('a')] });
+    expect(parsePlaybook(text).ok).toBe(false);
+  });
+  test('a newer schema version is read-only, not saveable', () => {
+    const r = parsePlaybook(JSON.stringify({ ...emptyPlaybook(), schemaVersion: 2 }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.readOnly).toBe(true);
+      expect(r.error).toMatch(/newer/i);
+    }
+  });
+});
