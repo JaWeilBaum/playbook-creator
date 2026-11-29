@@ -1,0 +1,54 @@
+import raw from '../data/formations.json';
+import type { Id, Modifier, Players, Pt, Side } from '../types';
+
+const FORMATIONS = raw as unknown as Record<string, Record<Id, [number, number]>>;
+const MODIFIERS: Record<string, Modifier[]> = {
+  Deuce: ['Tight', 'Wide'],
+  Trips: ['Tight', 'Wide'],
+  Stack: ['Wide'],
+};
+
+const IDS: Id[] = ['Q', 'C', 'X', 'Y', 'Z'];
+const neg = (n: number): number => (n === 0 ? 0 : -n); // avoids -0
+
+export function formationNames(): string[] {
+  return Object.keys(FORMATIONS);
+}
+
+export function allowedModifiers(name: string): Modifier[] {
+  return MODIFIERS[name] ?? [];
+}
+
+export function mirror(players: Players): Players {
+  const out = {} as Players;
+  for (const id of IDS) out[id] = { x: neg(players[id].x), y: players[id].y };
+  return out;
+}
+
+/**
+ * Positions for a formation. The data table is the Right orientation;
+ * modifiers are applied there, then Left mirrors the result.
+ * qDepth (yd behind the line) is clamped to 3..5.
+ */
+export function resolveFormation(name: string, strength: Side, modifier?: Modifier, qDepth = 4): Players {
+  const def = FORMATIONS[name];
+  if (!def) throw new Error(`Unknown formation: ${name}`);
+  if (modifier && !allowedModifiers(name).includes(modifier)) {
+    throw new Error(`Modifier ${modifier} is not allowed on ${name}`);
+  }
+  const p = {} as Players;
+  for (const id of IDS) p[id] = { x: def[id][0], y: def[id][1] };
+  p.Q.y = -Math.min(5, Math.max(3, qDepth));
+
+  if (modifier === 'Tight') {
+    const id: Id = name === 'Deuce' ? 'Y' : 'X'; // Deuce: Y, Trips: X
+    p[id] = { ...p[id], x: 2 };
+  } else if (modifier === 'Wide') {
+    for (const id of ['X', 'Y', 'Z'] as Id[]) {
+      if (Math.abs(p[id].x) === 11) p[id] = { ...p[id], x: Math.sign(p[id].x) * 11.75 };
+    }
+  }
+  return strength === 'L' ? mirror(p) : p;
+}
+
+export type { Pt };
