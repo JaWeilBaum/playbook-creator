@@ -1,6 +1,8 @@
 import { t, type TextKey } from './i18n/en';
 import { parseRoute, SCREENS, type ScreenId } from './router';
+import { renderDesigner } from './ui/designer';
 import { renderStub } from './ui/screens';
+import './style.css';
 
 const root = document.getElementById('app')!;
 
@@ -18,7 +20,7 @@ function render(): void {
 }
 
 function screenFor(id: ScreenId): HTMLElement {
-  return renderStub(id);
+  return id === 'designer' ? renderDesigner() : renderStub(id);
 }
 
 window.addEventListener('hashchange', render);
