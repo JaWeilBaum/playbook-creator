@@ -1,0 +1,15 @@
+[
+ {"id":"slant",   "a":{"S1":"slant","S2":"flat","B1":"hitch","C":"sit"},            "read":"Flat defender: widens = slant, sits = flat", "beats":["man","c2","blitz"]},
+ {"id":"stick",   "a":{"S1":"go","S2":"stick","S3|C":"flat","B1":"slant"},          "read":"Flat, then stick, then backside slant", "beats":["zone","c3"]},
+ {"id":"smash",   "a":{"S1":"hitch","S2":"corner","B1":"dig","C":"sit"},            "read":"Corner defender: sinks = hitch, sits = corner", "beats":["c2","redzone"]},
+ {"id":"mesh",    "a":{"S1":"corner","S2":"drag","B1":"drag@3","C":"seam"},
+                  "noBackside":{"S1":"corner","S2":"drag","S3":"seam","C":"drag@3"},   "read":"Corner, then the open crosser, then C", "beats":["man","c1"]},
+ {"id":"flood",   "a":{"S1":"go","S2":"out@9","S3|C":"flat","B1":"dig"},            "read":"High, mid, low", "beats":["c3","1-3-1","zone"], "launch":"Sprint"},
+ {"id":"levels",  "a":{"S1":"dig@8","S2":"dig@4","C":"sit","B1":"go"},              "read":"Hook defender: high-low", "beats":["zone","box"]},
+ {"id":"snag",    "a":{"S1":"corner","S2":"snag","S3|C":"flat","B1":"slant"},       "read":"Corner, flat, snag", "beats":["c3","zone"]},
+ {"id":"scissors","a":{"S1":"post","S2":"corner","C":"sit","B1":"dig"},             "read":"Deep defender: post or corner", "beats":["c2","c4"], "launch":"Drop"},
+ {"id":"dagger",  "a":{"S1":"dig@10","S2":"seam","C":"sit","B1":"slant"},           "read":"Seam, dig, C", "beats":["c1","c3","norush"], "launch":"Drop"},
+ {"id":"verts",   "a":{"S1":"go","S2":"seam","S3":"seam","C":"sit","B1":"go"},      "read":"Throw away from the safety; C checkdown", "beats":["c1","c2"], "launch":"Drop"},
+ {"id":"drive",   "a":{"S1":"dig@8","S2":"shallow","B1":"go","C":"flat"},           "read":"Shallow (hot), then dig", "beats":["man","zone"]},
+ {"id":"curl",    "a":{"S1":"curl","S2":"flat","B1":"hitch","C":"sit"},             "read":"Flat defender: high-low", "beats":["c3","zone"]}
+]
