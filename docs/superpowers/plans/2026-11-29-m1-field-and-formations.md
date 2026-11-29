@@ -40,11 +40,11 @@
 ### Task 3: numberReceivers (issue #5)
 **Files:** Create `src/core/numbering.ts`; test `tests/numbering.test.ts`.
 **Produces:** `numberReceivers(players: Record<Id, Pt>, strength: Side): Partial<Record<'X'|'Y'|'Z', string>>` (labels `S1..S3`, `B1..B2`).
-- [ ] Tests (strength Right): Deuce → Z S1, Y S2, X B1; Trips → Z S1, Y S2, X S3; Stack → Y S1, Z S2, X B1; Gun → Z S1, Y S2, X B1; Crunch → Z S1, X S2, Y S3; Deuce Left → Z B? (mirror: X S1, Y S2, Z B1 for strength Left).
+- [ ] Tests (strength Right): Deuce → Z S1, Y S2, X B1; Trips → Z S1, Y S2, X S3; Stack → Y S1, Z S2, X B1; Gun → Z S1, Y S2, X B1; Crunch → Z S1, X S2, Y S3; Deuce Left → X S1, Y S2, Z B1.
 - [ ] Implement: side by sign of x (x=0 → strength side); sort |x| desc, tie → smaller |y| first.
 
 ### Task 4: Field and designer panel (issues #6, #7)
 **Files:** Create `src/ui/field.ts`, `src/ui/designer.ts`, `src/core/field.ts`; test `tests/field.test.ts`.
-**Produces:** `noRunZones(ballToGoal: number): {near:[number,number]; far:[number,number]}` in field y-coordinates; `renderField(opts): SVGSVGElement`.
+**Produces:** `noRunZones(d: number): {attacked:[number,number]; own:[number,number]}` in field y-coordinates; `renderField(opts): SVGSVGElement`.
 - [ ] Test `noRunZones` for ball at 25 yd to goal: far zone spans 20–25 yd past the line... (5 yd before goal line).
 - [ ] Implement SVG field, ball-spot control, formation/strength/modifier/Q-depth controls with disabled modifiers; verify visually in browser.

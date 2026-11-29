@@ -1,4 +1,25 @@
-import { APP_NAME } from './app';
+import { t, type TextKey } from './i18n/en';
+import { parseRoute, SCREENS, type ScreenId } from './router';
+import { renderStub } from './ui/screens';
 
-const root = document.getElementById('app');
-if (root) root.textContent = `${APP_NAME}: coming soon`;
+const root = document.getElementById('app')!;
+
+function render(): void {
+  const current = parseRoute(location.hash);
+  const nav = document.createElement('nav');
+  for (const id of SCREENS) {
+    const a = document.createElement('a');
+    a.href = `#/${id}`;
+    a.textContent = t(`nav.${id}` as TextKey);
+    if (id === current) a.setAttribute('aria-current', 'page');
+    nav.append(a);
+  }
+  root.replaceChildren(nav, screenFor(current));
+}
+
+function screenFor(id: ScreenId): HTMLElement {
+  return renderStub(id);
+}
+
+window.addEventListener('hashchange', render);
+render();
