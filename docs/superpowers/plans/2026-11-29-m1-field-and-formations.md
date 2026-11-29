@@ -40,7 +40,7 @@
 ### Task 3: numberReceivers (issue #5)
 **Files:** Create `src/core/numbering.ts`; test `tests/numbering.test.ts`.
 **Produces:** `numberReceivers(players: Record<Id, Pt>, strength: Side): Partial<Record<'X'|'Y'|'Z', string>>` (labels `S1..S3`, `B1..B2`).
-- [ ] Tests (strength Right): Deuce → Z S1, Y S2, X B1; Trips → Z S1, Y S2, X S3; Stack → Y S1, Z S2, X B1; Gun → Z S1, Y S2, X B1; Crunch → Z S1, X S2, Y S3; Deuce Left → X S1, Y S2, Z B1.
+- [ ] Tests (strength Right): Deuce → Z S1, Y S2, X B1; Trips → Z S1, Y S2, X S3; Stack → Y S1, Z S2, X B1; Gun → Z S1, Y S2, X B1; Crunch → Z S1, X S2, Y S3; Deuce Left → Z S1, Y S2, X B1 (mirror).
 - [ ] Implement: side by sign of x (x=0 → strength side); sort |x| desc, tie → smaller |y| first.
 
 ### Task 4: Field and designer panel (issues #6, #7)
