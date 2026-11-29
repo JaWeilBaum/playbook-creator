@@ -1,0 +1,170 @@
+import { mergePlaybooks, type Choice, type Conflict } from '../core/merge';
+import { emptyPlaybook, parsePlaybook, serializePlaybook } from '../core/playbook';
+import { ConflictError, loadFile, saveFile, type Conn } from '../github/api';
+import type { Playbook } from '../types';
+
+export const FILE_PATH = 'playbook.json';
+const DRAFT_KEY = 'playbook.draft';
+const CONN_KEY = 'playbook.connection';
+
+export type LoadOutcome = { status: 'loaded' } | { status: 'missing' } | { status: 'invalid'; error: string };
+export type SaveOutcome =
+  | { status: 'saved' }
+  | { status: 'needs-resolution'; conflicts: Conflict[]; deletions: string[] };
+
+interface Deps { fetch: typeof fetch; storage: Storage }
+
+/**
+ * The open playbook plus its link to GitHub. `base` is the last version known
+ * to match GitHub; it is the common ancestor when a save needs a merge.
+ */
+export class Session {
+  conn?: Conn;
+  playbook: Playbook = emptyPlaybook();
+  base: Playbook = emptyPlaybook();
+  sha?: string;
+  readOnly = false;
+  readOnlyReason?: string;
+  private listeners = new Set<() => void>();
+
+  constructor(private deps: Deps) {
+    try {
+      const saved = deps.storage.getItem(CONN_KEY);
+      if (saved) this.conn = JSON.parse(saved) as Conn;
+    } catch { /* ignore a corrupt entry */ }
+  }
+
+  get dirty(): boolean {
+    return serializePlaybook(this.playbook) !== serializePlaybook(this.base);
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  private emit(): void { this.listeners.forEach((fn) => fn()); }
+
+  // ---- connection (the token lives here and in the Authorization header only) ----
+  connect(conn: Conn, remember: boolean): void {
+    this.conn = conn;
+    if (remember) this.deps.storage.setItem(CONN_KEY, JSON.stringify(conn));
+    else this.deps.storage.removeItem(CONN_KEY);
+    this.emit();
+  }
+  disconnect(): void {
+    this.conn = undefined;
+    this.deps.storage.removeItem(CONN_KEY);
+    this.emit();
+  }
+  private needConn(): Conn {
+    if (!this.conn) throw new Error('Not connected to GitHub.');
+    return this.conn;
+  }
+
+  // ---- editing and draft ----
+  edit(fn: (pb: Playbook) => Playbook): void {
+    if (this.readOnly) throw new Error('This playbook is read-only.');
+    this.playbook = fn(this.playbook);
+    this.saveDraft();
+    this.emit();
+  }
+  private saveDraft(): void {
+    if (!this.dirty) { this.deps.storage.removeItem(DRAFT_KEY); return; }
+    this.deps.storage.setItem(DRAFT_KEY, JSON.stringify({
+      playbook: serializePlaybook(this.playbook), base: serializePlaybook(this.base), sha: this.sha ?? null,
+    }));
+  }
+  restoreDraft(): boolean {
+    const raw = this.deps.storage.getItem(DRAFT_KEY);
+    if (!raw) return false;
+    try {
+      const d = JSON.parse(raw) as { playbook: string; base: string; sha: string | null };
+      const pb = parsePlaybook(d.playbook);
+      const base = parsePlaybook(d.base);
+      if (!pb.ok || !base.ok) return false;
+      this.playbook = pb.playbook;
+      this.base = base.playbook;
+      this.sha = d.sha ?? undefined;
+      this.emit();
+      return true;
+    } catch { return false; }
+  }
+
+  // ---- import / export ----
+  exportText(): string { return serializePlaybook(this.playbook); }
+  importText(text: string): { ok: true } | { ok: false; error: string } {
+    const r = parsePlaybook(text);
+    if (!r.ok) return { ok: false, error: r.error };
+    this.readOnly = false;
+    this.readOnlyReason = undefined;
+    this.playbook = r.playbook;
+    this.saveDraft();
+    this.emit();
+    return { ok: true };
+  }
+
+  // ---- GitHub ----
+  async load(): Promise<LoadOutcome> {
+    const file = await loadFile(this.needConn(), FILE_PATH, this.deps.fetch);
+    if (!file) {
+      this.playbook = emptyPlaybook();
+      this.base = emptyPlaybook();
+      this.sha = undefined;
+      this.readOnly = false;
+      this.deps.storage.removeItem(DRAFT_KEY);
+      this.emit();
+      return { status: 'missing' };
+    }
+    const r = parsePlaybook(file.text);
+    if (!r.ok) {
+      this.readOnly = true;
+      this.readOnlyReason = r.error;
+      this.emit();
+      return { status: 'invalid', error: r.error };
+    }
+    this.readOnly = false;
+    this.readOnlyReason = undefined;
+    this.playbook = r.playbook;
+    this.base = r.playbook;
+    this.sha = file.sha;
+    this.deps.storage.removeItem(DRAFT_KEY);
+    this.emit();
+    return { status: 'loaded' };
+  }
+
+  /**
+   * Save as one commit. If the file changed on GitHub since loading, nothing is
+   * overwritten: the remote is merged by play id; conflicts and deletions come
+   * back as 'needs-resolution' and the caller saves again with `choices` / `confirmDeletions`.
+   */
+  async save(message: string, choices: Record<string, Choice> = {}, confirmDeletions = false): Promise<SaveOutcome> {
+    if (this.readOnly) throw new Error('This playbook is read-only and cannot be saved.');
+    const conn = this.needConn();
+    if (!this.dirty && this.sha) return { status: 'saved' }; // nothing to commit
+    const f = this.deps.fetch;
+    let toWrite = this.playbook;
+    let sha = this.sha;
+    try {
+      const out = await saveFile(conn, FILE_PATH, serializePlaybook(toWrite), sha, message, f);
+      sha = out.sha;
+    } catch (e) {
+      if (!(e instanceof ConflictError)) throw e;
+      const remoteFile = await loadFile(conn, FILE_PATH, f);
+      const remote = remoteFile ? parsePlaybook(remoteFile.text) : { ok: true as const, playbook: emptyPlaybook() };
+      if (!remote.ok) throw new Error(`The file on GitHub cannot be merged: ${remote.error}`);
+      const result = mergePlaybooks(this.base, this.playbook, remote.playbook, choices);
+      if (result.conflicts.length > 0 || (result.deletions.length > 0 && !confirmDeletions)) {
+        return { status: 'needs-resolution', conflicts: result.conflicts, deletions: result.deletions };
+      }
+      toWrite = result.merged;
+      const out = await saveFile(conn, FILE_PATH, serializePlaybook(toWrite), remoteFile?.sha, message, f);
+      sha = out.sha;
+    }
+    this.playbook = toWrite;
+    this.base = toWrite;
+    this.sha = sha;
+    this.deps.storage.removeItem(DRAFT_KEY);
+    this.emit();
+    return { status: 'saved' };
+  }
+}

@@ -1,6 +1,8 @@
 import { t, type TextKey } from './i18n/en';
 import { parseRoute, SCREENS, type ScreenId } from './router';
 import { renderDesigner } from './ui/designer';
+import { session } from './state/app';
+import { renderSettings } from './ui/settings';
 import { renderStub } from './ui/screens';
 import './style.css';
 
@@ -16,12 +18,22 @@ function render(): void {
     if (id === current) a.setAttribute('aria-current', 'page');
     nav.append(a);
   }
+  const indicator = document.createElement('span');
+  indicator.className = 'indicator';
+  indicator.textContent = session.readOnly ? t('status.readOnly') : session.dirty ? t('status.unsaved') : '';
+  nav.append(indicator);
   root.replaceChildren(nav, screenFor(current));
 }
 
 function screenFor(id: ScreenId): HTMLElement {
-  return id === 'designer' ? renderDesigner() : renderStub(id);
+  if (id === 'designer') return renderDesigner();
+  if (id === 'settings') return renderSettings(session);
+  return renderStub(id);
 }
 
 window.addEventListener('hashchange', render);
+session.subscribe(() => {
+  const el = document.querySelector('.indicator');
+  if (el) el.textContent = session.readOnly ? t('status.readOnly') : session.dirty ? t('status.unsaved') : '';
+});
 render();

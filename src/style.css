@@ -9,3 +9,7 @@ section { padding: 1rem; }
 .field { width: 100%; max-width: 26rem; max-height: 80vh; border: 1px solid #ccc; background: #fff; }
 .numbers { font-family: ui-monospace, monospace; }
 @media (max-width: 700px) { .designer { grid-template-columns: 1fr; } }
+.indicator { margin-left: auto; color: #b45309; font-weight: 600; }
+.settings { display: grid; gap: .6rem; max-width: 32rem; }
+.settings label { display: grid; gap: .2rem; }
+.settings button { justify-self: start; }
