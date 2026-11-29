@@ -7,13 +7,14 @@ export type Players = Record<Id, Pt>;
 
 // ---- Playbook file model (spec §3) ----
 export interface Route { id: string; digit?: number; path: [number, number][]; end: 'arrow' | 'stop'; depthEditable: boolean }
-export interface Assignment { player: Id; routeId?: string; depth?: number; custom?: Pt[]; note?: string }
+/** `flip` mirrors the route's inside/outside (e.g. C's flat toward strength). Added beyond spec §3. */
+export interface Assignment { player: Id; routeId?: string; depth?: number; flip?: boolean; custom?: Pt[]; note?: string }
 export interface Exchange { type: 'handoff' | 'fake' | 'backward' | 'forward'; from: Id; to: Id | null; at: Pt; order: number }
 
 export interface Play {
   id: string; wristband?: number; name: string;
   tempo?: 'Go' | 'Normal' | 'Freeze'; cadence?: string;
-  formation: string; modifier?: Modifier; strength: Side;
+  formation: string; modifier?: Modifier; strength: Side; qDepth?: number; // qDepth added beyond spec §3
   motion?: { type: string; player: Id };
   source: { kind: 'concept'; id: string } | { kind: 'digits'; x: number; y: number; z: number } | { kind: 'run'; id: string } | { kind: 'custom' };
   tags: { player: Id; routeId: string }[];
