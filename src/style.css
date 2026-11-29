@@ -20,3 +20,28 @@ section { padding: 1rem; }
 .hint { margin: 0; font-size: .85rem; color: #555; }
 .panel input[type=text], .panel textarea { width: 100%; box-sizing: border-box; }
 @media (max-width: 1000px) { .designer { grid-template-columns: 1fr; } }
+.filters { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end; margin-bottom: 1rem; }
+.filters label { display: grid; gap: .2rem; font-size: .9rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; }
+.tile { border: 1px solid #ddd; border-radius: 6px; padding: .6rem; display: grid; gap: .4rem; align-content: start; }
+.tile h3 { margin: 0; font-size: 1rem; }
+.tile svg { width: 100%; height: auto; border: 1px solid #eee; }
+.actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+fieldset label { display: block; font-size: .85rem; }
+
+/* Print: only #print-root is shown */
+#print-root { display: none; }
+@media print {
+  body > *:not(#print-root) { display: none !important; }
+  #print-root { display: block; }
+  .play-card { break-inside: avoid; page-break-inside: avoid; border: 1px solid #000; box-sizing: border-box; padding: 4mm; display: flex; flex-direction: column; overflow: hidden; margin-bottom: 0; }
+  .card-head { display: flex; gap: 4mm; align-items: baseline; border-bottom: 1px solid #000; padding-bottom: 1mm; margin-bottom: 2mm; }
+  .card-number { font-size: 22pt; font-weight: 800; }
+  .card-call { font-size: 16pt; font-weight: 700; }
+  .card-body { display: grid; grid-template-columns: 62mm 1fr; gap: 4mm; flex: 1; min-height: 0; }
+  .card-body svg { width: 62mm; height: auto; max-height: 100%; border: 1px solid #000; }
+  .card-info { font-size: 8.5pt; line-height: 1.25; overflow: hidden; }
+  .card-line { margin: 0 0 1mm; }
+  .card-assign { margin: 1mm 0; padding-left: 4mm; columns: 2; }
+  .card-scramble { font-size: 7pt; margin-top: 1mm; }
+}
