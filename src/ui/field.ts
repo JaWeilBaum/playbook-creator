@@ -96,7 +96,7 @@ export function renderField(opts: FieldOptions): SVGSVGElement {
     opts.progression?.forEach((id, i) => {
       const last = geometry.routes[id]?.points.at(-1);
       if (!last) return;
-      const star = el('text', { x: last.x + 1, y: -last.y - 0.6, 'font-size': 1.6, 'font-weight': 700, fill: '#b45309', 'data-star': i + 1 });
+      const star = el('text', { x: last.x > 7 ? last.x - 3.2 : last.x + 1, y: -last.y - 0.6, 'font-size': 1.6, 'font-weight': 700, fill: '#b45309', 'data-star': i + 1 });
       star.textContent = `★${i + 1}`;
       svg.append(star);
     });

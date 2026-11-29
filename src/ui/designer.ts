@@ -8,6 +8,7 @@ import { MOTIONS } from '../core/motion';
 import { numberReceivers } from '../core/numbering';
 import { createPlay, flipPlay, nextPlayId, playCall, regenerate } from '../core/play';
 import { ROUTES } from '../core/routes';
+import { CATEGORIES, SITUATIONS } from '../data/categories';
 import { t, type TextKey } from '../i18n/en';
 import type { Session } from '../state/session';
 import type { Id, Modifier, Play, Side } from '../types';
@@ -23,6 +24,12 @@ const start = parseCall('Deuce Right – Mesh');
 let current: Play = createPlay('draft', (start as { ok: true; call: CallFields }).call);
 let spot = 25;
 let blitz: Blitz = 'off';
+
+/** Load an existing play into the designer (used by the Playbook screen). */
+export function openPlay(p: Play): void {
+  current = structuredClone(p);
+  blitz = 'off';
+}
 
 function fieldsOf(p: Play): CallFields {
   const source = p.source.kind === 'concept' || p.source.kind === 'digits' ? p.source : ({ kind: 'concept', id: 'mesh' } as const);
@@ -104,11 +111,38 @@ export function renderDesigner(session: Session): HTMLElement {
       current = { ...current, read: { ...current.read, progression: ids } };
       drawStage();
     });
+    const coaching = el('textarea', { rows: 3, value: current.coachingPoints });
+    coaching.addEventListener('change', () => { current = { ...current, coachingPoints: coaching.value }; });
+    const csv = (name: string, label: string, values: string[], on: (v: string[]) => void) => {
+      const i = el('input', { type: 'text', value: values.join(', ') });
+      i.dataset.ctl = name;
+      i.addEventListener('change', () => on(i.value.split(',').map((x) => x.trim()).filter(Boolean)));
+      return field(label, i);
+    };
+    const list_ = (name: string, label: string, options: [string, string][]) => {
+      const box = el('fieldset');
+      box.append(el('legend', { textContent: label }));
+      for (const [id, text] of options) {
+        const c = el('input', { type: 'checkbox', checked: current.situations.includes(id) });
+        c.dataset.ctl = `${name}-${id}`;
+        c.addEventListener('change', () => {
+          current = { ...current, situations: c.checked ? [...current.situations, id] : current.situations.filter((x) => x !== id) };
+        });
+        const l = el('label'); l.append(c, ' ' + text);
+        box.append(l);
+      }
+      return box;
+    };
     right.replaceChildren(
       el('h3', { textContent: t('designer.assignments') }), list,
       ...(isCustom(current) ? [el('p', { className: 'badge', textContent: t('designer.custom') })] : []),
       field(t('designer.launch'), select('launch', LAUNCHES.map((l): [string, string] => [l, l]), current.launch, (v) => { current = { ...current, launch: v as Play['launch'] }; })),
       field(t('designer.read'), read), field(t('designer.progression'), prog),
+      field(t('designer.category'), select('category', [['', t('designer.noCategory')], ...CATEGORIES.map((c): [string, string] => [c.id, c.label])], current.category, (v) => { current = { ...current, category: v }; })),
+      list_('situations', t('designer.situations'), SITUATIONS.map((x) => [x.id, x.label] as [string, string])),
+      csv('beats', t('designer.beats'), current.beats, (v) => { current = { ...current, beats: v }; }),
+      csv('weakVs', t('designer.weakVs'), current.weakVs, (v) => { current = { ...current, weakVs: v }; }),
+      field(t('designer.coaching'), coaching),
     );
   }
 
