@@ -1,5 +1,6 @@
 import { END_ZONE, FIELD_LENGTH, fieldBounds, noRunZones } from '../core/field';
-import type { Id, Players } from '../types';
+import type { PlayGeometry } from '../core/geometry';
+import type { Id, Players, Pt } from '../types';
 
 export const PLAYER_COLOURS: Record<Id, string> = {
   Q: '#111111', C: '#8a8a8a', X: '#d62828', Y: '#2a9d3f', Z: '#1d4ed8',
@@ -17,11 +18,52 @@ function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, 
  * SVG field in yard units. SVG y points down, so a field y (downfield = +) is drawn at -y.
  * d = yards from the ball to the attacked goal line.
  */
-export function renderField(opts: { players: Players; d: number }): SVGSVGElement {
-  const { players, d } = opts;
+export interface FieldOptions {
+  players: Players;
+  d: number;
+  geometry?: PlayGeometry;
+  /** QB progression, drawn as numbered stars at the end of each route. */
+  progression?: Id[];
+  /** Called while a route point handle is dragged; points are in field yards. */
+  onPointMove?: (player: Id, index: number, to: Pt) => void;
+}
+
+const ids: Id[] = ['Q', 'C', 'X', 'Y', 'Z'];
+
+function fieldPoint(svg: SVGSVGElement, e: PointerEvent): Pt {
+  const pt = svg.createSVGPoint();
+  pt.x = e.clientX;
+  pt.y = e.clientY;
+  const r = pt.matrixTransform(svg.getScreenCTM()!.inverse());
+  return { x: r.x, y: -r.y };
+}
+
+function drawRoute(svg: SVGSVGElement, id: Id, points: Pt[], end: 'arrow' | 'stop', dashed: boolean, colour: string): void {
+  const d = points.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${-q.y}`).join(' ');
+  const path = el('path', { d, fill: 'none', stroke: colour, 'stroke-width': 0.22, 'stroke-linejoin': 'round', 'data-route': id });
+  if (dashed) path.setAttribute('stroke-dasharray', '0.6 0.5');
+  svg.append(path);
+  if (dashed || points.length < 2) return;
+  const a = points[points.length - 2]!, b = points[points.length - 1]!;
+  const ang = Math.atan2(-(b.y - a.y), b.x - a.x);
+  const rot = (len: number, off: number): [number, number] => [b.x - Math.cos(ang) * len - Math.sin(ang) * off, -b.y - Math.sin(ang) * len + Math.cos(ang) * off];
+  if (end === 'arrow') {
+    const [x1, y1] = rot(1.1, 0.55), [x2, y2] = rot(1.1, -0.55);
+    svg.append(el('polygon', { points: `${b.x},${-b.y} ${x1},${y1} ${x2},${y2}`, fill: colour, 'data-end': 'arrow' }));
+  } else {
+    const [x1, y1] = rot(0, 0.8), [x2, y2] = rot(0, -0.8);
+    svg.append(el('line', { x1, y1, x2, y2, stroke: colour, 'stroke-width': 0.28, 'data-end': 'stop' }));
+  }
+}
+
+export function renderField(opts: FieldOptions): SVGSVGElement {
+  const { players, d, geometry } = opts;
   const b = fieldBounds(d);
+  // Show the play window (9 yd behind the line to 24 yd downfield), not all 70 yd; end zones appear when the ball is near them.
+  const top = Math.min(b.yMax, 24);
+  const bottom = Math.max(b.yMin, -9);
   const svg = el('svg', {
-    viewBox: `${-b.halfWidth} ${-b.yMax} ${b.halfWidth * 2} ${b.yMax - b.yMin}`,
+    viewBox: `${-b.halfWidth} ${-top} ${b.halfWidth * 2} ${top - bottom}`,
     class: 'field',
     role: 'img',
     'aria-label': 'Field diagram',
@@ -45,7 +87,22 @@ export function renderField(opts: { players: Players; d: number }): SVGSVGElemen
   svg.append(hline(d, '#555', 0.2), hline(d - FIELD_LENGTH, '#555', 0.2));
   svg.append(hline(0, '#1d4ed8', 0.12, '0.5 0.4')); // line of scrimmage
 
-  for (const id of ['Q', 'C', 'X', 'Y', 'Z'] as Id[]) {
+  if (geometry) {
+    if (geometry.motion) drawRoute(svg, geometry.motion.player, geometry.motion.path, 'arrow', true, PLAYER_COLOURS[geometry.motion.player]);
+    for (const id of ids) {
+      const r = geometry.routes[id];
+      if (r) drawRoute(svg, id, r.points, r.end, false, PLAYER_COLOURS[id]);
+    }
+    opts.progression?.forEach((id, i) => {
+      const last = geometry.routes[id]?.points.at(-1);
+      if (!last) return;
+      const star = el('text', { x: last.x + 1, y: -last.y - 0.6, 'font-size': 1.6, 'font-weight': 700, fill: '#b45309', 'data-star': i + 1 });
+      star.textContent = `★${i + 1}`;
+      svg.append(star);
+    });
+  }
+
+  for (const id of ids) {
     const p = players[id];
     const g = el('g', { 'data-player': id });
     g.append(el('circle', { cx: p.x, cy: -p.y, r: 0.9, fill: PLAYER_COLOURS[id], stroke: '#fff', 'stroke-width': 0.12 }));
@@ -56,6 +113,27 @@ export function renderField(opts: { players: Players; d: number }): SVGSVGElemen
     text.textContent = id;
     g.append(text);
     svg.append(g);
+  }
+  if (geometry && opts.onPointMove) {
+    const move = opts.onPointMove;
+    for (const id of ids) {
+      geometry.routes[id]?.points.forEach((q, i) => {
+        if (i === 0) return;
+        const h = el('circle', { cx: q.x, cy: -q.y, r: 0.8, fill: PLAYER_COLOURS[id], 'fill-opacity': 0.25, stroke: PLAYER_COLOURS[id], 'stroke-width': 0.1, class: 'handle', 'data-player': id, 'data-index': i });
+        h.style.cursor = 'grab';
+        h.style.touchAction = 'none';
+        h.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          // The designer redraws the field while dragging, so measure against whichever field is on screen.
+          const live = () => (svg.isConnected ? svg : (document.querySelector('svg.field') as SVGSVGElement | null) ?? svg);
+          const onMove = (ev: PointerEvent) => move(id, i, fieldPoint(live(), ev));
+          const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+        svg.append(h);
+      });
+    }
   }
   return svg;
 }
