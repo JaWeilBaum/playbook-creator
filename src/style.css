@@ -72,3 +72,7 @@ fieldset label { display: block; font-size: .85rem; }
 .sheet-section li { border-bottom: 1px dotted #888; min-height: 5.5mm; line-height: 5.5mm; }
 .sheet-section li.sheet-group { font-weight: 700; border-bottom: 0; font-size: 9pt; }
 @media print { .band { break-inside: avoid; margin-bottom: 6mm; } }
+
+.history { display: grid; gap: .6rem; max-width: 48rem; justify-items: start; }
+.commits { padding-left: 1rem; }
+.commits li { margin: .3rem 0; }

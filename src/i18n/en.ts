@@ -120,6 +120,15 @@ export const en = {
   'sheet.include': 'Include',
   'sheet.up': 'Move up',
   'sheet.down': 'Move down',
+  'history.load': 'Load history',
+  'history.empty': 'No saved versions yet.',
+  'history.view': 'View',
+  'history.restore': 'Restore this version',
+  'history.confirmRestore': 'Restore this version? It is saved as a new version; nothing is erased.',
+  'history.tag': 'Tag latest version',
+  'history.tagName': 'Tag name (e.g. game-2027-05-08)',
+  'history.notConnected': 'Connect to GitHub in Settings first.',
+  'history.plays': 'plays',
 } as const;
 
 export type TextKey = keyof typeof en;
