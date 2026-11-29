@@ -1,42 +1,124 @@
 // @vitest-environment jsdom
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
+import { Session } from '../src/state/session';
 import { renderDesigner } from '../src/ui/designer';
+import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
 
-const playerX = (root: HTMLElement, id: string): number =>
-  Number(root.querySelector(`[data-player="${id}"] circle`)!.getAttribute('cx'));
+let session: Session;
+let root: HTMLElement;
+const ctl = <T extends HTMLElement>(name: string) => root.querySelector(`[data-ctl="${name}"]`) as T;
+const set = (name: string, value: string, event = 'change') => {
+  const c = ctl<HTMLSelectElement | HTMLInputElement>(name);
+  c.value = value;
+  c.dispatchEvent(new Event(event));
+};
+const click = (text: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === text)!.click();
+const playerX = (id: string) => Number(root.querySelector(`g[data-player="${id}"] circle`)!.getAttribute('cx'));
+const callText = () => ctl<HTMLInputElement>('call').value;
 
-test('renders the five players with letters', () => {
-  const root = renderDesigner();
-  for (const id of ['Q', 'C', 'X', 'Y', 'Z']) {
-    expect(root.querySelector(`[data-player="${id}"] text`)!.textContent).toBe(id);
-  }
-  expect(root.querySelector('.numbers')!.textContent).toContain('Z = S1');
+beforeEach(() => {
+  session = new Session({ fetch: new FakeGithub().fetch, storage: memoryStorage() });
+  root = renderDesigner(session);
+  click('New play');
+  set('call', 'Deuce Right – Mesh'); // module state persists between tests; start from a known call
+  set('motion', '');
+  click('Reset routes');
 });
 
-test('switching strength to Left mirrors the field and numbers', () => {
-  const root = renderDesigner();
-  expect(playerX(root, 'Z')).toBe(11);
-  const [, strength] = root.querySelectorAll('select');
-  strength!.value = 'L';
-  strength!.dispatchEvent(new Event('change'));
-  expect(playerX(root, 'Z')).toBe(-11);
+test('renders five players with letters and a route per receiver', () => {
+  for (const id of ['Q', 'C', 'X', 'Y', 'Z']) expect(root.querySelector(`g[data-player="${id}"] text`)!.textContent).toBe(id);
+  expect(root.querySelectorAll('path[data-route]')).toHaveLength(4);
+  expect(root.querySelector('.assignments')!.textContent).toContain('Z (S1): corner');
 });
 
-test('modifier select is disabled for formations without modifiers', () => {
-  const root = renderDesigner();
-  const [formation, , modifier] = root.querySelectorAll('select');
-  expect(modifier!.disabled).toBe(false);
-  formation!.value = 'Bunch';
-  formation!.dispatchEvent(new Event('change'));
-  expect(root.querySelectorAll('select')[2]!.disabled).toBe(true);
+test('choosing a concept redraws the routes and the call', () => {
+  set('concept', 'smash');
+  expect(callText()).toBe('Deuce Right – Smash');
+  expect(root.querySelector('.assignments')!.textContent).toContain('Y (S2): corner');
+});
+
+test('a typed call is parsed into the controls; a bad call shows the reason', () => {
+  set('call', 'Trips Left – Jet – Flood – C Wheel');
+  expect(ctl<HTMLSelectElement>('formation').value).toBe('Trips');
+  expect(ctl<HTMLSelectElement>('strength').value).toBe('L');
+  expect(ctl<HTMLSelectElement>('motion').value).toBe('Jet');
+  expect(root.querySelector('.assignments')!.textContent).toContain('C: wheel');
+  expect(root.querySelector('path[data-route="Y"][stroke-dasharray]')).not.toBeNull(); // dashed motion line
+  set('call', 'Nope Right – Mesh');
+  expect(root.querySelector('.hint')!.textContent).toMatch(/unknown formation/i);
+  expect(ctl<HTMLSelectElement>('formation').value).toBe('Trips');
+});
+
+test('flip mirrors the field and the call', () => {
+  expect(playerX('Z')).toBe(11);
+  click('Flip');
+  expect(playerX('Z')).toBe(-11);
+  expect(callText()).toBe('Deuce Left – Mesh');
+  click('Flip');
+  expect(playerX('Z')).toBe(11);
+});
+
+test('modifier is disabled where not allowed; tags replace a route', () => {
+  set('formation', 'Bunch');
+  expect(ctl<HTMLSelectElement>('modifier').disabled).toBe(true);
+  set('tag-C', 'wheel');
+  expect(callText()).toBe('Bunch Right – Mesh – C Wheel');
+});
+
+test('long calls get a hint', () => {
+  set('call', 'Go – Deuce Tight Right – X Zip – Smash – C Wheel');
+  expect(root.querySelector('.hint')!.textContent).toMatch(/over 6 spoken words/i);
+});
+
+test('digits mode builds routes from three digits', () => {
+  set('mode', 'digits');
+  expect(callText()).toBe('Deuce Right – 6-2-9');
+  expect(root.querySelector('.assignments')!.textContent).toContain('X (B1): dig');
 });
 
 test('ball spot moves the no-run zone', () => {
-  const root = renderDesigner();
-  const zoneTop = () => root.querySelector('svg')!.querySelectorAll('rect')[3]!.getAttribute('y');
-  expect(zoneTop()).toBe('-25');
-  const spot = root.querySelectorAll('input')[1]!;
-  spot.value = '8';
-  spot.dispatchEvent(new Event('input'));
-  expect(zoneTop()).toBe('-8');
+  const zoneY = () => root.querySelector('svg')!.querySelectorAll('rect')[3]!.getAttribute('y');
+  expect(zoneY()).toBe('-25');
+  set('ballSpot', '8');
+  expect(zoneY()).toBe('-8');
+});
+
+test('dragging a handle marks the play custom; reset clears it', () => {
+  const svg = root.querySelector('svg')! as unknown as Record<string, unknown>;
+  // jsdom has no SVG geometry: map client coordinates 1:1 to the SVG's user units.
+  svg.createSVGPoint = () => ({ x: 0, y: 0, matrixTransform() { return { x: this.x, y: this.y }; } });
+  svg.getScreenCTM = () => ({ inverse: () => ({}) });
+  const handle = root.querySelector('circle.handle[data-player="Z"][data-index="2"]')!;
+  expect(root.querySelector('.badge')).toBeNull();
+  handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+  window.dispatchEvent(new MouseEvent('pointermove', { clientX: 8, clientY: -15 })); // SVG y points down
+  expect(root.querySelector('.badge')).not.toBeNull();
+  expect(root.querySelector('.assignments')!.textContent).toContain('Z (S1): custom route');
+  const moved = root.querySelector('circle.handle[data-player="Z"][data-index="2"]')!;
+  expect(moved.getAttribute('cx')).toBe('8');
+  expect(moved.getAttribute('cy')).toBe('-15');
+  window.dispatchEvent(new MouseEvent('pointerup'));
+  click('Reset routes');
+  expect(root.querySelector('.badge')).toBeNull();
+  expect(root.querySelector('.assignments')!.textContent).toContain('Z (S1): corner');
+});
+
+test('save adds the play to the playbook and marks it unsaved', () => {
+  click('Save play to playbook');
+  expect(session.playbook.plays.map((p) => p.id)).toEqual(['p001']);
+  expect(session.playbook.plays[0]!.name).toBe('Deuce Right – Mesh');
+  expect(session.dirty).toBe(true);
+  set('concept', 'smash');
+  click('Save play to playbook'); // same play id: replaced, not duplicated
+  expect(session.playbook.plays).toHaveLength(1);
+  click('New play');
+  click('Save play to playbook');
+  expect(session.playbook.plays.map((p) => p.id)).toEqual(['p001', 'p002']);
+});
+
+test('a read-only playbook refuses to save the play', () => {
+  session.readOnly = true;
+  click('Save play to playbook');
+  expect(session.playbook.plays).toHaveLength(0);
+  expect(root.querySelector('[role=status]')!.textContent).toMatch(/read-only/i);
 });

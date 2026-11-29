@@ -26,7 +26,7 @@ function render(): void {
 }
 
 function screenFor(id: ScreenId): HTMLElement {
-  if (id === 'designer') return renderDesigner();
+  if (id === 'designer') return renderDesigner(session);
   if (id === 'settings') return renderSettings(session);
   return renderStub(id);
 }
