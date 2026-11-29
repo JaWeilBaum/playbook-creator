@@ -1,6 +1,6 @@
 import { mergePlaybooks, type Choice, type Conflict } from '../core/merge';
 import { emptyPlaybook, parsePlaybook, serializePlaybook } from '../core/playbook';
-import { ConflictError, loadFile, saveFile, type Conn } from '../github/api';
+import { ConflictError, createTag, listCommits, loadFile, saveFile, type CommitInfo, type Conn } from '../github/api';
 import type { Playbook } from '../types';
 
 export const FILE_PATH = 'playbook.json';
@@ -166,5 +166,43 @@ export class Session {
     this.deps.storage.removeItem(DRAFT_KEY);
     this.emit();
     return { status: 'saved' };
+  }
+
+  // ---- history ----
+  history(): Promise<CommitInfo[]> {
+    return listCommits(this.needConn(), FILE_PATH, this.deps.fetch);
+  }
+
+  /** Read an old version without touching the open playbook. */
+  async versionAt(sha: string): Promise<{ ok: true; playbook: Playbook } | { ok: false; error: string }> {
+    const file = await loadFile(this.needConn(), FILE_PATH, this.deps.fetch, sha);
+    if (!file) return { ok: false, error: 'That version has no playbook file.' };
+    const r = parsePlaybook(file.text);
+    return r.ok ? { ok: true, playbook: r.playbook } : { ok: false, error: r.error };
+  }
+
+  /**
+   * Restore an old version as a new commit; earlier history stays untouched.
+   * Needs a clean state so no unsaved work is overwritten.
+   */
+  async restore(sha: string): Promise<{ status: 'restored' | 'unchanged' }> {
+    if (this.dirty) throw new Error('You have unsaved changes. Save or discard them before restoring a version.');
+    const old = await this.versionAt(sha);
+    if (!old.ok) throw new Error(old.error);
+    const loaded = await this.load(); // start from what is on GitHub now
+    if (loaded.status === 'invalid') throw new Error(loaded.error);
+    if (serializePlaybook(old.playbook) === serializePlaybook(this.playbook)) return { status: 'unchanged' };
+    this.playbook = old.playbook;
+    this.saveDraft();
+    this.emit();
+    await this.save(`Restore version ${sha.slice(0, 7)}`);
+    return { status: 'restored' };
+  }
+
+  /** Tag the latest saved version, e.g. `game-2027-05-08`. */
+  async tagLatest(tag: string): Promise<void> {
+    const [latest] = await listCommits(this.needConn(), FILE_PATH, this.deps.fetch, 1);
+    if (!latest) throw new Error('There is no saved version to tag yet.');
+    await createTag(this.needConn(), tag, latest.sha, this.deps.fetch);
   }
 }

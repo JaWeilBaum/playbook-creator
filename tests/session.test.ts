@@ -146,3 +146,67 @@ describe('Session', () => {
     expect(names(s.playbook)).toEqual(['z:z']);
   });
 });
+
+describe('Session history', () => {
+  async function withHistory() {
+    const { gh, s, storage } = setup(pbText(play('a')));
+    await s.load();
+    s.edit((pb) => ({ ...pb, plays: [play('a'), play('b')] }));
+    await s.save('Add b');
+    s.edit((pb) => ({ ...pb, plays: [play('b')] }));
+    await s.save('Remove a');
+    return { gh, s, storage };
+  }
+
+  test('lists the commits that touched the file, newest first', async () => {
+    const { s } = await withHistory();
+    expect((await s.history()).map((c) => c.message)).toEqual(['Remove a', 'Add b']);
+  });
+
+  test('views an old version without changing the open playbook', async () => {
+    const { s } = await withHistory();
+    const first = (await s.history())[1]!;
+    const v = await s.versionAt(first.sha);
+    expect(v.ok && names(v.playbook)).toEqual(['a:a', 'b:b']);
+    expect(names(s.playbook)).toEqual(['b:b']);
+  });
+
+  test('12. restoring adds a commit and keeps the history', async () => {
+    const { gh, s } = await withHistory();
+    const before = (await s.history()).length;
+    const target = (await s.history())[1]!; // "Add b": has a and b
+    expect((await s.restore(target.sha)).status).toBe('restored');
+    const after = await s.history();
+    expect(after).toHaveLength(before + 1);
+    expect(after[0]!.message).toMatch(/^Restore version /);
+    expect(after.slice(1).map((c) => c.message)).toEqual(['Remove a', 'Add b']); // nothing rewritten
+    expect(names(JSON.parse(gh.text!))).toEqual(['a:a', 'b:b']);
+    expect(names(s.playbook)).toEqual(['a:a', 'b:b']);
+    expect(s.dirty).toBe(false);
+  });
+
+  test('restoring the version that is already current changes nothing', async () => {
+    const { gh, s } = await withHistory();
+    const latest = (await s.history())[0]!;
+    expect((await s.restore(latest.sha)).status).toBe('unchanged');
+    expect(gh.commits).toHaveLength(2);
+  });
+
+  test('restore refuses while there are unsaved changes', async () => {
+    const { s } = await withHistory();
+    const target = (await s.history())[1]!;
+    s.edit((pb) => ({ ...pb, plays: [play('zzz')] }));
+    await expect(s.restore(target.sha)).rejects.toThrow(/unsaved/i);
+  });
+
+  test('tags the latest version', async () => {
+    const { gh, s } = await withHistory();
+    await s.tagLatest('game-2027-05-08');
+    expect(gh.tags['refs/tags/game-2027-05-08']).toBe((await s.history())[0]!.sha);
+  });
+
+  test('tagging with no history says so', async () => {
+    const { s } = setup();
+    await expect(s.tagLatest('x')).rejects.toThrow(/no saved version/i);
+  });
+});
