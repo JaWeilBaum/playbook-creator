@@ -45,3 +45,30 @@ fieldset label { display: block; font-size: .85rem; }
   .card-assign { margin: 1mm 0; padding-left: 4mm; columns: 2; }
   .card-scramble { font-size: 7pt; margin-top: 1mm; }
 }
+
+.wristband { display: grid; gap: .75rem; max-width: 60rem; }
+.band-options { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; }
+.band-options label { display: grid; gap: .2rem; font-size: .9rem; }
+.band-options input[type=number] { width: 5rem; }
+.numbers-table { border-collapse: collapse; }
+.numbers-table th, .numbers-table td { text-align: left; padding: .2rem .6rem; border-bottom: 1px solid #eee; }
+.numbers-table input { width: 4rem; }
+.warnings { color: #b45309; margin: 0; }
+.preview { display: grid; gap: .6rem; }
+.sheet-row { display: flex; gap: .4rem; align-items: center; }
+.band { border: 1px solid #000; box-sizing: border-box; padding: 1.5mm; display: flex; flex-direction: column; background: #fff; font-family: system-ui, sans-serif; overflow: hidden; }
+.band-title { font-weight: 800; font-size: 3.2mm; }
+.band-cols { display: grid; flex: 1; min-height: 0; }
+.band-col { border-left: 1px solid #999; padding-left: 1mm; display: flex; flex-direction: column; }
+.band-col:first-child { border-left: 0; padding-left: 0; }
+.band-cell { font-size: calc((var(--h) - 8mm) / var(--rows) * .4); line-height: 1.1; overflow-wrap: anywhere; } /* calls wrap instead of being cut off */
+.band-cell b { font-weight: 800; }
+.band-colour { font-weight: 800; font-size: 3mm; text-align: center; color: #fff; }
+.band-colour.blue { background: #1d4ed8; } .band-colour.red { background: #d62828; } .band-colour.white { background: #fff; color: #000; border: 1px solid #000; }
+.sheet { columns: 2; column-gap: 8mm; font-size: 10pt; }
+.sheet-section { break-inside: avoid; margin-bottom: 4mm; }
+.sheet-section h3 { margin: 0 0 1mm; font-size: 11pt; border-bottom: 1px solid #000; }
+.sheet-section ul { list-style: none; margin: 0; padding: 0; }
+.sheet-section li { border-bottom: 1px dotted #888; min-height: 5.5mm; line-height: 5.5mm; }
+.sheet-section li.sheet-group { font-weight: 700; border-bottom: 0; font-size: 9pt; }
+@media print { .band { break-inside: avoid; margin-bottom: 6mm; } }
