@@ -1,0 +1,97 @@
+import { describe, expect, test } from 'vitest';
+import { parseCall, formatCall, type CallFields } from '../src/core/call';
+import { buildPaths } from '../src/core/geometry';
+import { applyHotRule } from '../src/core/hot';
+import { emptyPlaybook } from '../src/core/playbook';
+import { createPlay, flipPlay, nextPlayId, playCall, regenerate } from '../src/core/play';
+import type { Play } from '../src/types';
+
+const call = (text: string): CallFields => {
+  const r = parseCall(text);
+  if (!r.ok) throw new Error(r.error);
+  return r.call;
+};
+const routes = (p: Play) => Object.fromEntries(p.assignments.map((a) => [a.player, a.routeId]));
+
+describe('createPlay', () => {
+  test('builds assignments, launch, read and beats from the concept', () => {
+    const p = createPlay('p001', call('Trips Right – Flood'));
+    expect(p).toMatchObject({ id: 'p001', formation: 'Trips', strength: 'R', launch: 'Sprint', source: { kind: 'concept', id: 'flood' } });
+    expect(p.read.preSnap).toBe('High, mid, low');
+    expect(p.beats).toEqual(['c3', '1-3-1', 'zone']);
+    expect(routes(p)).toEqual({ X: 'flat', Y: 'out', Z: 'go', C: 'sit' });
+  });
+  test('tags replace a route and the name is the call', () => {
+    const p = createPlay('p002', call('Deuce Right – Mesh – C Wheel'));
+    expect(routes(p).C).toBe('wheel');
+    expect(p.name).toBe('Deuce Right – Mesh – C Wheel');
+    expect(playCall(p)).toBe(p.name);
+  });
+  test('digits call', () => {
+    expect(routes(createPlay('p003', call('Bunch Right – 6-2-9')))).toEqual({ X: 'dig', Y: 'slant', Z: 'go', C: 'sit' });
+  });
+});
+
+describe('regenerate', () => {
+  test('drops manual edits and restores generated routes', () => {
+    const p = createPlay('p001', call('Deuce Right – Mesh'));
+    const edited = { ...p, assignments: p.assignments.map((a) => (a.player === 'Z' ? { ...a, custom: [{ x: 11, y: 5 }] } : a)) };
+    expect(regenerate(edited)).toEqual(p);
+  });
+});
+
+describe('flipPlay', () => {
+  test('6. flipping twice returns the original play, with custom points', () => {
+    let p = createPlay('p001', { ...call('Deuce Right – Mesh'), motion: { type: 'Jet', player: 'Y' } });
+    p = { ...p, launchSide: 'R', assignments: p.assignments.map((a) => (a.player === 'Z' ? { ...a, custom: [{ x: 11, y: 5 }, { x: 0, y: 9 }] } : a)) };
+    const f = flipPlay(p);
+    expect(f.strength).toBe('L');
+    expect(f.launchSide).toBe('L');
+    expect(flipPlay(f)).toStrictEqual(p);
+  });
+  test('the flipped diagram is the mirror image', () => {
+    const p = createPlay('p001', call('Deuce Right – Mesh'));
+    const a = buildPaths(p).routes;
+    const b = buildPaths(flipPlay(p)).routes;
+    for (const id of ['X', 'Y', 'Z', 'C'] as const) {
+      expect(b[id]!.points.map((q) => q.y)).toEqual(a[id]!.points.map((q) => q.y));
+      expect(b[id]!.points.map((q) => (q.x === 0 ? 0 : -q.x))).toEqual(a[id]!.points.map((q) => q.x));
+    }
+  });
+  test('flip keeps the call readable: Right ↔ Left', () => {
+    expect(playCall(flipPlay(createPlay('p001', call('Deuce Right – Mesh'))))).toBe('Deuce Left – Mesh');
+  });
+});
+
+describe('nextPlayId', () => {
+  test('continues from the highest pNNN', () => {
+    expect(nextPlayId(emptyPlaybook())).toBe('p001');
+    const pb = { ...emptyPlaybook(), plays: [createPlay('p009', call('Deuce Right – Mesh')), createPlay('custom-x', call('Deuce Right – Mesh'))] };
+    expect(nextPlayId(pb)).toBe('p010');
+  });
+});
+
+describe('applyHotRule', () => {
+  const mesh = createPlay('p001', call('Deuce Right – Mesh'));
+  test('blitz on the right: deep right routes become slants, C sits', () => {
+    const r = Object.fromEntries(applyHotRule(mesh, 'R').map((a) => [a.player, a.routeId]));
+    expect(r).toEqual({ X: 'drag', Y: 'drag', Z: 'slant', C: 'sit' }); // Z corner (13 yd) converts; Y drag (2 yd) stays
+  });
+  test('blitz on the left: only the backside receiver is checked', () => {
+    const r = Object.fromEntries(applyHotRule(createPlay('p', call('Deuce Right – Smash')), 'L').map((a) => [a.player, a.routeId]));
+    expect(r).toMatchObject({ X: 'slant', Z: 'hitch', Y: 'corner' }); // X dig (8 yd) converts
+  });
+  test('both sides', () => {
+    const r = Object.fromEntries(applyHotRule(createPlay('p', call('Deuce Right – Smash')), 'both').map((a) => [a.player, a.routeId]));
+    expect(r).toMatchObject({ X: 'slant', Y: 'slant', Z: 'hitch' }); // hitch is 5 yd, not deeper than 5
+  });
+  test('does not mutate the play', () => {
+    const copy = JSON.stringify(mesh);
+    applyHotRule(mesh, 'both');
+    expect(JSON.stringify(mesh)).toBe(copy);
+  });
+});
+
+test('formatCall of a created play matches its fields', () => {
+  expect(formatCall({ ...call('Go – Deuce Tight Right – X Zip – Smash'), source: { kind: 'concept', id: 'smash' } })).toBe('Go – Deuce Tight Right – X Zip – Smash');
+});
