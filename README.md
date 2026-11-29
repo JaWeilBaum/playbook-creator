@@ -20,4 +20,4 @@ Changes go through a feature branch and pull request. CI runs typecheck, tests a
 
 ## License
 
-[MIT](LICENSE) © 2026 JaWeilBaum. You may use and modify this software, but you must keep the copyright notice and license text in every copy or substantial portion. Playbooks you create belong to you.
+[MIT](LICENSE) © 2026 Leon Friedmann. You may use and modify this software, but you must keep the copyright notice and license text in every copy or substantial portion. Playbooks you create belong to you.
