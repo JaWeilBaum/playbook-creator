@@ -2,6 +2,7 @@ import { t, type TextKey } from './i18n/en';
 import { parseRoute, SCREENS, type ScreenId } from './router';
 import { renderDesigner } from './ui/designer';
 import { session } from './state/app';
+import { renderDefense } from './ui/defense';
 import { renderHistory } from './ui/history';
 import { renderWristband } from './ui/wristband';
 import { renderPlaybook } from './ui/playbook';
@@ -30,6 +31,7 @@ function render(): void {
 
 function screenFor(id: ScreenId): HTMLElement {
   if (id === 'designer') return renderDesigner(session);
+  if (id === 'defense') return renderDefense(session);
   if (id === 'history') return renderHistory(session);
   if (id === 'wristband') return renderWristband(session);
   if (id === 'playbook') return renderPlaybook(session);
