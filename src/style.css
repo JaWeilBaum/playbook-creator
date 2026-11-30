@@ -76,3 +76,4 @@ fieldset label { display: block; font-size: .85rem; }
 .history { display: grid; gap: .6rem; max-width: 48rem; justify-items: start; }
 .commits { padding-left: 1rem; }
 .commits li { margin: .3rem 0; }
+.warn { color: #b45309; }

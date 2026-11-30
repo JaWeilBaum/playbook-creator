@@ -6,7 +6,7 @@ import { scoutTotals } from '../core/scout';
 import { categoryLabel } from '../data/categories';
 import { t } from '../i18n/en';
 import type { Id, Play, Playbook } from '../types';
-import { renderField } from './field';
+import { exchangeText, renderField } from './field';
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -54,6 +54,7 @@ export function renderPlayCard(p: Play, pb: Playbook): HTMLElement {
     line(t('card.beats'), p.beats.join(', ')),
     line(t('card.weakVs'), p.weakVs.join(', ')),
     line('Situation', p.situations.join(', ')),
+    line('Exchanges', p.exchanges.map(exchangeText).join('; ')),
   ];
   info.append(...rows.filter((r): r is HTMLElement => !!r), assignments);
   const read = [

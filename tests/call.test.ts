@@ -64,3 +64,26 @@ describe('spokenWords', () => {
     expect(spokenWords('Go – Deuce Tight Right – X Zip – Smash – C Wheel')).toBe(9);
   });
 });
+
+describe('run calls', () => {
+  test.each([
+    ['Gun Right – Toss', { kind: 'run', id: 'toss' }],
+    ['Deuce Right – Jet Pass', { kind: 'run', id: 'jetpass' }],
+    ['Gun Right – QB Return', { kind: 'run', id: 'qbreturn' }],
+    ['Bunch Right – Flea Flicker', { kind: 'run', id: 'fleaflicker' }],
+  ])('parses %s', (text, source) => {
+    expect(parseCall(text)).toMatchObject({ ok: true, call: { source } });
+  });
+  test('a lone "Jet" is the Jet run; with another play it is the motion', () => {
+    expect(parseCall('Deuce Right – Jet')).toMatchObject({ ok: true, call: { source: { kind: 'run', id: 'jet' }, motion: { type: 'Jet', player: 'Y' } } });
+    expect(parseCall('Deuce Right – Jet – Reverse')).toMatchObject({ ok: true, call: { source: { id: 'reverse' }, motion: { type: 'Jet' } } });
+    expect(parseCall('Trips Left – Jet – Flood')).toMatchObject({ ok: true, call: { source: { kind: 'concept', id: 'flood' } } });
+  });
+  test('formats run calls and leaves out the Jet that the name already implies', () => {
+    for (const text of ['Gun Right – Toss', 'Deuce Right – Jet', 'Deuce Right – Jet Pass', 'Deuce Right – Jet – Reverse', 'Gun Right – QB Return']) {
+      const r = parseCall(text);
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(formatCall(r.call)).toBe(text);
+    }
+  });
+});
