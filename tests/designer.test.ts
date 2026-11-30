@@ -137,3 +137,37 @@ test('a read-only playbook refuses to save the play', () => {
   expect(session.playbook.plays).toHaveLength(0);
   expect(root.querySelector('[role=status]')!.textContent).toMatch(/read-only/i);
 });
+
+test('advice: pick what the defense shows, see suggestions and apply one', () => {
+  set('advice-row', 'cover2');
+  expect(root.querySelector('.advice')!.textContent).toContain('Sideline hole at 12–15 yd, deep middle');
+  const flood = [...root.querySelectorAll('.advice-items button')].find((b) => b.textContent === 'flood') as HTMLButtonElement;
+  flood.click();
+  expect(callText()).toBe('Deuce Right – Flood');
+  set('advice-row', 'cover4');
+  ([...root.querySelectorAll('.advice-items button')].find((b) => b.textContent === 'toss') as HTMLButtonElement).click();
+  expect(callText()).toBe('Deuce Right – Toss');
+  set('advice-row', 'man');
+  ([...root.querySelectorAll('.advice-items button')].find((b) => b.textContent === 'stack') as HTMLButtonElement).click();
+  expect(callText()).toBe('Stack Right – Toss');
+  expect(root.querySelector('.advice-note')!.textContent).toBe('double moves'); // advice with nothing to apply is plain text
+  set('advice-row', '');
+});
+
+test('advice lists the playbook plays that beat the look, and shows the checklist', () => {
+  click('Save play to playbook'); // Mesh beats man and c1
+  set('advice-row', 'man');
+  expect(root.querySelector('.advice ul')!.textContent).toContain('Deuce Right – Mesh');
+  expect(root.querySelector('.advice')!.textContent).toMatch(/count deep/i);
+  expect(root.querySelector('.advice')!.textContent).toMatch(/follows the motion/i);
+  set('advice-row', '');
+});
+
+test('advice can start from a saved defense call', () => {
+  session.edit((pb) => ({ ...pb, defense: [{ rush: 'Duo', coverage: 'Man', tags: [], players: [], situations: [] }] }));
+  click('Reset routes'); // redraws the panels
+  set('advice-call', '0');
+  expect(ctl<HTMLSelectElement>('advice-row').value).toBe('man');
+  expect(root.querySelector('.advice')!.textContent).toContain('No help, little time');
+  set('advice-row', '');
+});

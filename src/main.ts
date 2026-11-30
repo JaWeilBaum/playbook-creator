@@ -6,6 +6,7 @@ import { renderDefense } from './ui/defense';
 import { renderHistory } from './ui/history';
 import { renderWristband } from './ui/wristband';
 import { renderPlaybook } from './ui/playbook';
+import { renderScout } from './ui/scout';
 import { renderSettings } from './ui/settings';
 import { renderStub } from './ui/screens';
 import './style.css';
@@ -31,6 +32,7 @@ function render(): void {
 
 function screenFor(id: ScreenId): HTMLElement {
   if (id === 'designer') return renderDesigner(session);
+  if (id === 'scout') return renderScout(session);
   if (id === 'defense') return renderDefense(session);
   if (id === 'history') return renderHistory(session);
   if (id === 'wristband') return renderWristband(session);

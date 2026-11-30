@@ -77,3 +77,52 @@ describe('scoutTotals', () => {
     expect(scoutTotals([], 'p001')).toMatchObject({ calls: 0, completionPct: 0, avgYards: 0 });
   });
 });
+
+import { addScoutEntry, removeScoutEntry, scoutSummary } from '../src/core/scout';
+
+describe('self-scout log', () => {
+  const base = (): Playbook => ({ ...emptyPlaybook(), plays: [mk('p001', 'Deuce Right – Mesh'), mk('p002', 'Trips Left – Flood')] });
+  const entry = (over: Partial<ScoutEntry> = {}): ScoutEntry => ({ playId: 'p001', down: 2, distance: 7, result: 'complete', yards: 9, ...over });
+
+  test('adds an entry at the end of the log without touching the input', () => {
+    const pb = base();
+    const r = addScoutEntry(pb, entry());
+    expect(r.ok && r.playbook.log).toEqual([entry()]);
+    expect(pb.log).toEqual([]);
+  });
+  test.each([
+    [{ playId: 'nope' }, /play/i],
+    [{ down: 0 }, /down/i],
+    [{ down: 5 }, /down/i],
+    [{ distance: -1 }, /distance/i],
+    [{ yards: 2.5 }, /yards/i],
+    [{ result: 'fumble' as never }, /result/i],
+    [{ distance: NaN }, /distance/i],
+  ])('rejects %j', (over, msg) => {
+    const r = addScoutEntry(base(), entry(over));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(msg);
+  });
+  test('keeps an optional coverage and drops an empty one', () => {
+    const a = addScoutEntry(base(), entry({ coverage: '3' }));
+    expect(a.ok && a.playbook.log[0]!.coverage).toBe('3');
+    const b = addScoutEntry(base(), entry({ coverage: '' }));
+    expect(b.ok && 'coverage' in b.playbook.log[0]!).toBe(false);
+  });
+  test('removes one entry by position', () => {
+    let pb = base();
+    for (const y of [1, 2, 3]) { const r = addScoutEntry(pb, entry({ yards: y })); if (r.ok) pb = r.playbook; }
+    expect(removeScoutEntry(pb, 1).log.map((e) => e.yards)).toEqual([1, 3]);
+    expect(removeScoutEntry(pb, 9)).toBe(pb);
+  });
+  test('summary: one row per play with data, most-called first; plays without data are left out', () => {
+    let pb = base();
+    for (const e of [entry(), entry({ result: 'incomplete', yards: 0 }), entry({ playId: 'p002', result: 'sack', yards: -4 }), entry({ result: 'complete', yards: 5 })]) {
+      const r = addScoutEntry(pb, e); if (r.ok) pb = r.playbook;
+    }
+    const s = scoutSummary(pb);
+    expect(s.map((x) => x.playId)).toEqual(['p001', 'p002']);
+    expect(s[0]).toMatchObject({ calls: 3, completions: 2, completionPct: 67, yards: 14 });
+    expect(s[1]).toMatchObject({ calls: 1, sacks: 1, yards: -4 });
+  });
+});
