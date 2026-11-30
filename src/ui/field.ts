@@ -28,6 +28,8 @@ export interface FieldOptions {
   progression?: Id[];
   /** Called while a route point handle is dragged; points are in field yards. */
   onPointMove?: (player: Id, index: number, to: Pt) => void;
+  /** Called while a player circle (X, Y, Z, C) is dragged. */
+  onPlayerMove?: (player: Id, to: Pt) => void;
 }
 
 const ids: Id[] = ['Q', 'C', 'X', 'Y', 'Z'];
@@ -63,6 +65,15 @@ const EXCHANGE_LABEL: Record<string, string> = { handoff: 'H', backward: 'B', fo
 const EXCHANGE_NAME: Record<string, string> = { handoff: 'Handoff', backward: 'Backward pass', forward: 'Forward pass', fake: 'Fake' };
 export const exchangeText = (e: { type: string; from: string; to: string | null; order: number }): string =>
   `${e.order}. ${EXCHANGE_NAME[e.type] ?? e.type} ${e.from}${e.to ? ' → ' + e.to : ''}`;
+
+/** Follow the pointer until release. The designer redraws the field while dragging, so measure against whichever field is on screen. */
+function startDrag(svg: SVGSVGElement, onMove: (to: Pt) => void): void {
+  const live = () => (svg.isConnected ? svg : (document.querySelector('svg.field') as SVGSVGElement | null) ?? svg);
+  const move = (ev: PointerEvent) => onMove(fieldPoint(live(), ev));
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
 
 function drawRoute(svg: SVGSVGElement, id: Id, points: Pt[], end: 'arrow' | 'stop', dashed: boolean, colour: string, carrier = false): void {
   const d = (carrier ? zigzag(points) : points).map((q, i) => `${i ? 'L' : 'M'}${q.x} ${-q.y}`).join(' ');
@@ -143,7 +154,15 @@ export function renderField(opts: FieldOptions): SVGSVGElement {
     if (geometry.motion) drawRoute(svg, geometry.motion.player, geometry.motion.path, 'arrow', true, PLAYER_COLOURS[geometry.motion.player]);
     for (const id of ids) {
       const r = geometry.routes[id];
-      if (r) drawRoute(svg, id, r.points, r.end, false, PLAYER_COLOURS[id], r.carrier);
+      if (!r) continue;
+      drawRoute(svg, id, r.points, r.end, false, PLAYER_COLOURS[id], r.carrier);
+      for (const b of r.branches ?? []) {
+        drawRoute(svg, id, b.points, 'arrow', true, PLAYER_COLOURS[id]);
+        const end = b.points[b.points.length - 1]!;
+        const tag = el('text', { x: end.x + 0.6, y: -end.y - 0.2, 'font-size': 0.95, fill: PLAYER_COLOURS[id], 'font-family': 'system-ui, sans-serif', 'data-branch': b.label });
+        tag.textContent = b.label;
+        svg.append(tag);
+      }
     }
     for (const e of geometry.exchanges) {
       const g = el('g', { 'data-exchange': e.order });
@@ -172,7 +191,14 @@ export function renderField(opts: FieldOptions): SVGSVGElement {
   for (const id of ids) {
     const p = players[id];
     const g = el('g', { 'data-player': id });
-    g.append(el('circle', { cx: p.x, cy: -p.y, r: 0.9, fill: PLAYER_COLOURS[id], stroke: '#fff', 'stroke-width': 0.12 }));
+    const circle = el('circle', { cx: p.x, cy: -p.y, r: 0.9, fill: PLAYER_COLOURS[id], stroke: '#fff', 'stroke-width': 0.12 });
+    if (opts.onPlayerMove && id !== 'Q') {
+      const move = opts.onPlayerMove;
+      circle.style.cursor = 'grab';
+      circle.style.touchAction = 'none';
+      circle.addEventListener('pointerdown', (e) => { e.preventDefault(); startDrag(svg, (to) => move(id, to)); });
+    }
+    g.append(circle);
     const text = el('text', {
       x: p.x, y: -p.y + 0.38, 'text-anchor': 'middle', 'font-size': 1.1, 'font-weight': 700, fill: '#fff',
       'font-family': 'system-ui, sans-serif',
@@ -189,15 +215,7 @@ export function renderField(opts: FieldOptions): SVGSVGElement {
         const h = el('circle', { cx: q.x, cy: -q.y, r: 0.8, fill: PLAYER_COLOURS[id], 'fill-opacity': 0.25, stroke: PLAYER_COLOURS[id], 'stroke-width': 0.1, class: 'handle', 'data-player': id, 'data-index': i });
         h.style.cursor = 'grab';
         h.style.touchAction = 'none';
-        h.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          // The designer redraws the field while dragging, so measure against whichever field is on screen.
-          const live = () => (svg.isConnected ? svg : (document.querySelector('svg.field') as SVGSVGElement | null) ?? svg);
-          const onMove = (ev: PointerEvent) => move(id, i, fieldPoint(live(), ev));
-          const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
-          window.addEventListener('pointermove', onMove);
-          window.addEventListener('pointerup', onUp);
-        });
+        h.addEventListener('pointerdown', (e) => { e.preventDefault(); startDrag(svg, (to) => move(id, i, to)); });
         svg.append(h);
       });
     }

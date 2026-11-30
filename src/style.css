@@ -93,3 +93,4 @@ fieldset label { display: block; font-size: .85rem; }
 .scout-form input[type=number] { width: 5rem; }
 .scout-log { padding-left: 1rem; }
 .scout-log li { margin: .2rem 0; }
+.assignment { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: .15rem 0; } .assignment input { width: 4rem; }

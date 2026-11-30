@@ -75,3 +75,30 @@ describe('buildPaths', () => {
     }
   });
 });
+
+describe('choice route branches', () => {
+  const choice = (extra: Partial<Geo> = {}) => {
+    const base = geo('Deuce', 'slant', extra);
+    return { ...base, assignments: base.assignments.map((a) => (a.player === 'Z' ? { player: 'Z' as const, routeId: 'choice', ...(extra.assignments?.[0] ?? {}) } : a)) };
+  };
+  test('draws a man branch (break away from leverage) and a zone branch (stop)', () => {
+    const z = buildPaths(choice()).routes.Z!;
+    expect(z.branches!.map((b) => b.label)).toEqual(['man', 'zone']);
+    const stem = z.points.at(-1)!;
+    const man = z.branches![0]!.points;
+    expect(man[0]).toEqual(stem);
+    expect(man[1]!.y).toBeGreaterThan(stem.y);
+    expect(z.branches![1]!.points[1]!.y).toBeLessThan(stem.y + 1e-9);
+  });
+  test('the man branch breaks inside by default and outside when flipped', () => {
+    const stem = (g: ReturnType<typeof buildPaths>) => g.routes.Z!.points.at(-1)!;
+    const inside = buildPaths(choice());
+    expect(inside.routes.Z!.branches![0]!.points[1]!.x).toBeLessThan(stem(inside).x); // Z is on the right: inside = toward the middle
+    const base = choice();
+    const flipped = buildPaths({ ...base, assignments: base.assignments.map((a) => (a.player === 'Z' ? { ...a, flip: true } : a)) });
+    expect(flipped.routes.Z!.branches![0]!.points[1]!.x).toBeGreaterThan(stem(flipped).x - 1e-9);
+  });
+  test('other routes have no branches', () => {
+    expect(buildPaths(geo('Deuce', 'mesh')).routes.Z!.branches).toBeUndefined();
+  });
+});

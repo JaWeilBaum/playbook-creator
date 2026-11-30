@@ -171,3 +171,72 @@ test('advice can start from a saved defense call', () => {
   expect(root.querySelector('.advice')!.textContent).toContain('No help, little time');
   set('advice-row', '');
 });
+
+const stubSvg = () => {
+  const svg = root.querySelector('svg')! as unknown as Record<string, unknown>;
+  svg.createSVGPoint = () => ({ x: 0, y: 0, matrixTransform() { return { x: this.x, y: this.y }; } });
+  svg.getScreenCTM = () => ({ inverse: () => ({}) });
+};
+const drag = (el: Element, x: number, yDown: number) => {
+  el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+  window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: yDown })); // SVG y points down
+  window.dispatchEvent(new MouseEvent('pointerup'));
+};
+
+test('depth: a depth-editable route gets a control; changing it moves the break, clearing restores it', () => {
+  const dig = () => ctl<HTMLInputElement>('depth-X');
+  expect(dig()).not.toBeNull(); // Mesh: X runs drag at 3
+  expect(dig().value).toBe('3');
+  set('depth-X', '5');
+  expect(root.querySelector('.assignments')!.textContent).not.toContain('custom');
+  const y = (id: string) => Number(root.querySelector(`path[data-route="${id}"]`)!.getAttribute('d')!.split(' ')[3]!.replace(/[^\d.-]/g, ''));
+  expect(y('X')).toBe(-5); // SVG y is upside down: the break is 5 yd downfield
+  expect(root.querySelector('.badge')).not.toBeNull();
+  set('depth-X', '');
+  expect(dig().value).toBe('3');
+  expect(root.querySelector('.badge')).toBeNull();
+  expect(ctl('depth-C')).toBeNull(); // seam: depth is fixed
+});
+
+test('flip a route: the seam bends the other way and the play is custom until flipped back', () => {
+  const endX = () => Number(root.querySelector('path[data-route="C"]')!.getAttribute('d')!.split(' ').at(-2)!.replace(/[^\d.-]/g, ''));
+  expect(endX()).toBe(-1);
+  ctl<HTMLButtonElement>('flip-C').click();
+  expect(endX()).toBe(1);
+  expect(root.querySelector('.badge')).not.toBeNull();
+  ctl<HTMLButtonElement>('flip-C').click();
+  expect(endX()).toBe(-1);
+  expect(root.querySelector('.badge')).toBeNull();
+});
+
+test('dragging a player moves the set position and the route follows; reset and structural changes clear it', () => {
+  stubSvg();
+  const z = () => Number(root.querySelector('g[data-player="Z"] circle')!.getAttribute('cx'));
+  drag(root.querySelector('g[data-player="Z"] circle')!, 9, 2); // y down 2 = 2 yd behind the line
+  expect(z()).toBe(9);
+  expect(root.querySelector('.badge')).not.toBeNull();
+  expect(root.querySelector('path[data-route="Z"]')!.getAttribute('d')).toMatch(/^M9 2/);
+  click('Reset routes');
+  expect(z()).toBe(11);
+  stubSvg();
+  drag(root.querySelector('g[data-player="Z"] circle')!, 9, 2);
+  set('formation', 'Trips');
+  expect(root.querySelector('.badge')).toBeNull();
+  expect(z()).toBe(11);
+  set('formation', 'Deuce');
+});
+
+test('the QB circle is not draggable', () => {
+  stubSvg();
+  const q = () => Number(root.querySelector('g[data-player="Q"] circle')!.getAttribute('cx'));
+  drag(root.querySelector('g[data-player="Q"] circle')!, 5, 4);
+  expect(q()).toBe(0);
+});
+
+test('a choice route draws its man and zone branches', () => {
+  set('tag-Z', 'choice');
+  expect([...root.querySelectorAll('text[data-branch]')].map((t) => t.getAttribute('data-branch'))).toEqual(['man', 'zone']);
+  expect(root.querySelectorAll('path[data-route="Z"][stroke-dasharray]')).toHaveLength(2);
+  set('tag-Z', '');
+  expect(root.querySelector('text[data-branch]')).toBeNull();
+});
