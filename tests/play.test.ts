@@ -95,3 +95,27 @@ describe('applyHotRule', () => {
 test('formatCall of a created play matches its fields', () => {
   expect(formatCall({ ...call('Go – Deuce Tight Right – X Zip – Smash'), source: { kind: 'concept', id: 'smash' } })).toBe('Go – Deuce Tight Right – X Zip – Smash');
 });
+
+describe('run plays', () => {
+  test('createPlay builds exchanges and adds the Jet motion the run needs', () => {
+    const p = createPlay('p001', call('Deuce Right – Jet'));
+    expect(p.motion).toEqual({ type: 'Jet', player: 'Y' });
+    expect(p.exchanges).toMatchObject([{ type: 'handoff', from: 'Q', to: 'Y', at: { x: 0, y: -3 }, order: 1 }]);
+    expect(p.name).toBe('Deuce Right – Jet');
+  });
+  test('6. flipping a run twice returns the original, exchanges included', () => {
+    const p = createPlay('p001', call('Deuce Right – Jet – Reverse'));
+    const f = flipPlay(p);
+    expect(f.exchanges[1]!.at.x).toBe(5);
+    expect(flipPlay(f)).toStrictEqual(p);
+  });
+  test('regenerate rebuilds exchanges', () => {
+    const p = createPlay('p001', call('Gun Right – Toss'));
+    expect(regenerate({ ...p, exchanges: [] })).toEqual(p);
+  });
+  test('playWarnings names a missing prerequisite', async () => {
+    const { playWarnings } = await import('../src/core/play');
+    expect(playWarnings(createPlay('p', call('Deuce Right – Toss')))).toEqual([expect.stringMatching(/Gun/)]);
+    expect(playWarnings(createPlay('p', call('Gun Right – Toss')))).toEqual([]);
+  });
+});

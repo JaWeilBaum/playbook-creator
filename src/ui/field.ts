@@ -38,8 +38,32 @@ function fieldPoint(svg: SVGSVGElement, e: PointerEvent): Pt {
   return { x: r.x, y: -r.y };
 }
 
-function drawRoute(svg: SVGSVGElement, id: Id, points: Pt[], end: 'arrow' | 'stop', dashed: boolean, colour: string): void {
-  const d = points.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${-q.y}`).join(' ');
+/** Zig-zag along a path for the ball carrier: a small sideways wobble every yard. */
+function zigzag(points: Pt[]): Pt[] {
+  const out: Pt[] = [points[0]!];
+  let flip = 1;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const steps = Math.max(1, Math.round(len));
+    const nx = len ? -(b.y - a.y) / len : 0, ny = len ? (b.x - a.x) / len : 0;
+    for (let k = 1; k < steps; k++) {
+      const t = k / steps;
+      out.push({ x: a.x + (b.x - a.x) * t + nx * 0.4 * flip, y: a.y + (b.y - a.y) * t + ny * 0.4 * flip });
+      flip = -flip;
+    }
+    out.push(b);
+  }
+  return out;
+}
+
+const EXCHANGE_LABEL: Record<string, string> = { handoff: 'H', backward: 'B', forward: 'F', fake: 'K' };
+const EXCHANGE_NAME: Record<string, string> = { handoff: 'Handoff', backward: 'Backward pass', forward: 'Forward pass', fake: 'Fake' };
+export const exchangeText = (e: { type: string; from: string; to: string | null; order: number }): string =>
+  `${e.order}. ${EXCHANGE_NAME[e.type] ?? e.type} ${e.from}${e.to ? ' → ' + e.to : ''}`;
+
+function drawRoute(svg: SVGSVGElement, id: Id, points: Pt[], end: 'arrow' | 'stop', dashed: boolean, colour: string, carrier = false): void {
+  const d = (carrier ? zigzag(points) : points).map((q, i) => `${i ? 'L' : 'M'}${q.x} ${-q.y}`).join(' ');
   const path = el('path', { d, fill: 'none', stroke: colour, 'stroke-width': 0.22, 'stroke-linejoin': 'round', 'data-route': id });
   if (dashed) path.setAttribute('stroke-dasharray', '0.6 0.5');
   svg.append(path);
@@ -91,7 +115,17 @@ export function renderField(opts: FieldOptions): SVGSVGElement {
     if (geometry.motion) drawRoute(svg, geometry.motion.player, geometry.motion.path, 'arrow', true, PLAYER_COLOURS[geometry.motion.player]);
     for (const id of ids) {
       const r = geometry.routes[id];
-      if (r) drawRoute(svg, id, r.points, r.end, false, PLAYER_COLOURS[id]);
+      if (r) drawRoute(svg, id, r.points, r.end, false, PLAYER_COLOURS[id], r.carrier);
+    }
+    for (const e of geometry.exchanges) {
+      const g = el('g', { 'data-exchange': e.order });
+      g.append(el('circle', { cx: e.at.x, cy: -e.at.y, r: 0.75, fill: '#fff', stroke: '#111', 'stroke-width': 0.12 }));
+      const label = el('text', { x: e.at.x, y: -e.at.y + 0.33, 'text-anchor': 'middle', 'font-size': 0.95, 'font-weight': 700, fill: '#111', 'font-family': 'system-ui, sans-serif' });
+      label.textContent = EXCHANGE_LABEL[e.type] ?? '?';
+      const title = el('title', {});
+      title.textContent = exchangeText(e);
+      g.append(label, title);
+      svg.append(g);
     }
     opts.progression?.forEach((id, i) => {
       const last = geometry.routes[id]?.points.at(-1);

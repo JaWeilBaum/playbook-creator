@@ -65,6 +65,21 @@ test('modifier is disabled where not allowed; tags replace a route', () => {
   expect(callText()).toBe('Bunch Right – Mesh – C Wheel');
 });
 
+test('run mode: pick a run, see exchanges and zig-zag carrier, warn about missing Gun', () => {
+  set('mode', 'run');
+  set('run', 'toss');
+  expect(callText()).toBe('Deuce Right – Toss');
+  expect(root.querySelector('.hint.warn')!.textContent).toMatch(/Gun/);
+  expect(root.querySelector('g[data-exchange="1"] title')!.textContent).toBe('1. Backward pass Q → Y');
+  expect(root.querySelector('.right')!.textContent).toContain('Exchanges');
+  set('formation', 'Gun');
+  expect(root.querySelector('.hint.warn')).toBeNull();
+  set('run', 'jet');
+  expect(ctl<HTMLSelectElement>('motion').value).toBe('Jet'); // the run brings its own motion
+  set('mode', 'concept');
+  set('motion', '');
+});
+
 test('long calls get a hint', () => {
   set('call', 'Go – Deuce Tight Right – X Zip – Smash – C Wheel');
   expect(root.querySelector('.hint')!.textContent).toMatch(/over 6 spoken words/i);

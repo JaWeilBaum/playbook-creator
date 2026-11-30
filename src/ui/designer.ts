@@ -6,13 +6,14 @@ import { buildPaths } from '../core/geometry';
 import { applyHotRule } from '../core/hot';
 import { MOTIONS } from '../core/motion';
 import { numberReceivers } from '../core/numbering';
-import { createPlay, flipPlay, nextPlayId, playCall, regenerate } from '../core/play';
+import { createPlay, flipPlay, nextPlayId, playCall, playWarnings, regenerate } from '../core/play';
+import { needsJetMotion, RUNS } from '../core/runs';
 import { ROUTES } from '../core/routes';
 import { CATEGORIES, SITUATIONS } from '../data/categories';
 import { t, type TextKey } from '../i18n/en';
 import type { Session } from '../state/session';
 import type { Id, Modifier, Play, Side } from '../types';
-import { renderField } from './field';
+import { exchangeText, renderField } from './field';
 
 type Blitz = 'off' | 'L' | 'R' | 'both';
 const TAG_PLAYERS: Id[] = ['C', 'X', 'Y', 'Z'];
@@ -32,16 +33,20 @@ export function openPlay(p: Play): void {
 }
 
 function fieldsOf(p: Play): CallFields {
-  const source = p.source.kind === 'concept' || p.source.kind === 'digits' ? p.source : ({ kind: 'concept', id: 'mesh' } as const);
+  const source = p.source.kind === 'concept' || p.source.kind === 'digits' || p.source.kind === 'run' ? p.source : ({ kind: 'concept', id: 'mesh' } as const);
   return { tempo: p.tempo, formation: p.formation, modifier: p.modifier, strength: p.strength, motion: p.motion as CallFields['motion'], source, tags: p.tags };
 }
 
 /** Rebuild the play from changed call fields. Hand edits are dropped; the read text stays unless the concept changed. */
 function change(patch: Partial<CallFields>, resetRead = false): void {
   const f = { ...fieldsOf(current), ...patch };
+  // Motion that a Jet-based run added for itself goes away when the play no longer needs it.
+  const wasJetRun = current.source.kind === 'run' && needsJetMotion(current.source.id);
+  const stillJetRun = f.source.kind === 'run' && needsJetMotion(f.source.id);
+  if (patch.source && wasJetRun && !stillJetRun && f.motion?.type === 'Jet' && f.motion.player === 'Y') f.motion = undefined;
   if (f.modifier && !allowedModifiers(f.formation).includes(f.modifier)) f.modifier = undefined;
   const next = createPlay(current.id, f, current.qDepth);
-  const merged: Play = { ...current, formation: next.formation, strength: next.strength, source: next.source, tags: next.tags, assignments: next.assignments, name: next.name };
+  const merged: Play = { ...current, formation: next.formation, strength: next.strength, source: next.source, tags: next.tags, assignments: next.assignments, exchanges: next.exchanges, name: next.name };
   for (const k of ['tempo', 'modifier', 'motion'] as const) {
     if (next[k] === undefined) delete merged[k];
     else (merged as unknown as Record<string, unknown>)[k] = next[k];
@@ -133,8 +138,11 @@ export function renderDesigner(session: Session): HTMLElement {
       }
       return box;
     };
+    const exchanges = el('ol', { className: 'assignments' });
+    for (const e of current.exchanges) exchanges.append(el('li', { textContent: exchangeText(e).replace(/^\d+\. /, '') }));
     right.replaceChildren(
       el('h3', { textContent: t('designer.assignments') }), list,
+      ...(current.exchanges.length ? [el('h3', { textContent: t('designer.exchanges') }), exchanges] : []),
       ...(isCustom(current) ? [el('p', { className: 'badge', textContent: t('designer.custom') })] : []),
       field(t('designer.launch'), select('launch', LAUNCHES.map((l): [string, string] => [l, l]), current.launch, (v) => { current = { ...current, launch: v as Play['launch'] }; })),
       field(t('designer.read'), read), field(t('designer.progression'), prog),
@@ -164,8 +172,12 @@ export function renderDesigner(session: Session): HTMLElement {
     const concept = current.source.kind === 'concept' ? current.source.id : CONCEPTS[0]!.id;
     const digits = current.source.kind === 'digits' ? current.source : { x: 6, y: 2, z: 9 };
     const modeDigits = current.source.kind === 'digits';
+    const mode = current.source.kind === 'digits' ? 'digits' : current.source.kind === 'run' ? 'run' : 'concept';
+    const runId = current.source.kind === 'run' ? current.source.id : RUNS[0]!.id;
 
-    const playControls: HTMLElement[] = modeDigits
+    const playControls: HTMLElement[] = mode === 'run'
+      ? [field(t('designer.run'), select('run', RUNS.map((x): [string, string] => [x.id, x.label]), runId, (v) => { change({ source: { kind: 'run', id: v } }, true); drawAll(); }))]
+      : modeDigits
       ? (['x', 'y', 'z'] as const).map((k) => field(k.toUpperCase(), num(`digit-${k}`, 0, 9, digits[k], (v) => { change({ source: { kind: 'digits', ...digits, [k]: v } }, true); drawAll(); })))
       : [field(t('designer.concept'), select('concept', CONCEPTS.map((c): [string, string] => [c.id, c.id[0]!.toUpperCase() + c.id.slice(1)]), concept, (v) => { change({ source: { kind: 'concept', id: v } }, true); drawAll(); }))];
 
@@ -181,10 +193,11 @@ export function renderDesigner(session: Session): HTMLElement {
       field(t('designer.modifier'), select('modifier', [['', t('designer.modifier.none')], ...mods.map((m): [string, string] => [m, m])], current.modifier ?? '', (v) => { change({ modifier: (v || undefined) as Modifier | undefined }); drawAll(); }, mods.length === 0)),
       field(t('designer.qDepth'), num('qDepth', 3, 5, current.qDepth ?? 4, (v) => { current = { ...regenerate({ ...current, qDepth: v === 4 ? undefined : v }) }; if (v === 4) delete current.qDepth; drawAll(); }, 0.5)),
       field(t('designer.ballSpot'), num('ballSpot', 1, 49, spot, (v) => { spot = v; drawStage(); }, 0.5)),
-      field(t('designer.mode'), select('mode', [['concept', t('designer.mode.concept')], ['digits', t('designer.mode.digits')]], modeDigits ? 'digits' : 'concept', (v) => {
-        change({ source: v === 'digits' ? { kind: 'digits', x: 6, y: 2, z: 9 } : { kind: 'concept', id: 'mesh' } }, true); drawAll();
+      field(t('designer.mode'), select('mode', [['concept', t('designer.mode.concept')], ['digits', t('designer.mode.digits')], ['run', t('designer.mode.run')]], mode, (v) => {
+        change({ source: v === 'digits' ? { kind: 'digits', x: 6, y: 2, z: 9 } : v === 'run' ? { kind: 'run', id: RUNS[0]!.id } : { kind: 'concept', id: 'mesh' } }, true); drawAll();
       })),
       ...playControls,
+      ...playWarnings(current).map((w) => el('p', { className: 'hint warn', textContent: w })),
       field(t('designer.motion'), select('motion', [['', t('designer.motion.none')], ...MOTIONS.map((m): [string, string] => [m, m])], current.motion?.type ?? '', (v) => {
         change({ motion: v ? { type: v as (typeof MOTIONS)[number], player: current.motion?.player ?? 'Y' } : undefined }); drawAll();
       })),
