@@ -1,6 +1,6 @@
 import { END_ZONE, FIELD_LENGTH, fieldBounds, noRunZones } from '../core/field';
 import type { PlayGeometry } from '../core/geometry';
-import type { Id, Players, Pt } from '../types';
+import type { DefPlayer, Id, Players, Pt } from '../types';
 
 export const PLAYER_COLOURS: Record<Id, string> = {
   Q: '#111111', C: '#8a8a8a', X: '#d62828', Y: '#2a9d3f', Z: '#1d4ed8',
@@ -22,6 +22,8 @@ export interface FieldOptions {
   players: Players;
   d: number;
   geometry?: PlayGeometry;
+  /** Defense: triangles with labels, zones as dashed boxes, man coverage as dotted lines to the receiver. */
+  defense?: { players: DefPlayer[]; swap?: DefPlayer[] };
   /** QB progression, drawn as numbered stars at the end of each route. */
   progression?: Id[];
   /** Called while a route point handle is dragged; points are in field yards. */
@@ -80,6 +82,32 @@ function drawRoute(svg: SVGSVGElement, id: Id, points: Pt[], end: 'arrow' | 'sto
   }
 }
 
+const DEF_COLOUR: Record<DefPlayer['job'], string> = { blitz: '#b91c1c', man: '#6d28d9', zone: '#0f766e', spy: '#c2410c' };
+
+function drawDefense(svg: SVGSVGElement, defenders: DefPlayer[], offense: Players, ghost: boolean): void {
+  for (const d of defenders) {
+    const colour = DEF_COLOUR[d.job];
+    if (!ghost && d.zone) {
+      const [a, b] = d.zone;
+      svg.append(el('rect', { x: a.x, y: -b.y, width: b.x - a.x, height: b.y - a.y, fill: colour, 'fill-opacity': 0.06, stroke: colour, 'stroke-opacity': 0.4, 'stroke-width': 0.08, 'stroke-dasharray': '0.5 0.4', 'data-zone': d.label }));
+    }
+    if (!ghost && d.manTarget) {
+      const t = offense[d.manTarget];
+      svg.append(el('line', { x1: d.at.x, y1: -d.at.y, x2: t.x, y2: -t.y, stroke: colour, 'stroke-width': 0.12, 'stroke-dasharray': '0.25 0.35' }));
+    }
+    const g = el('g', { 'data-defender': d.label, opacity: ghost ? 0.45 : 1 });
+    const tri = el('polygon', {
+      points: `${d.at.x - 1},${-d.at.y - 0.8} ${d.at.x + 1},${-d.at.y - 0.8} ${d.at.x},${-d.at.y + 1}`,
+      fill: ghost ? 'none' : colour, stroke: colour, 'stroke-width': 0.15,
+    });
+    if (ghost) tri.setAttribute('stroke-dasharray', '0.4 0.3');
+    const text = el('text', { x: d.at.x, y: -d.at.y - 1.35, 'text-anchor': 'middle', 'font-size': 0.95, 'font-weight': 700, fill: colour, 'font-family': 'system-ui, sans-serif' });
+    text.textContent = d.label;
+    g.append(tri, text);
+    svg.append(g);
+  }
+}
+
 export function renderField(opts: FieldOptions): SVGSVGElement {
   const { players, d, geometry } = opts;
   const b = fieldBounds(d);
@@ -134,6 +162,11 @@ export function renderField(opts: FieldOptions): SVGSVGElement {
       star.textContent = `★${i + 1}`;
       svg.append(star);
     });
+  }
+
+  if (opts.defense) {
+    if (opts.defense.swap) drawDefense(svg, opts.defense.swap, players, true);
+    drawDefense(svg, opts.defense.players, players, false);
   }
 
   for (const id of ids) {
