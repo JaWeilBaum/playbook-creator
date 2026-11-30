@@ -13,6 +13,7 @@ import { CATEGORIES, SITUATIONS } from '../data/categories';
 import { t, type TextKey } from '../i18n/en';
 import type { Session } from '../state/session';
 import type { Id, Modifier, Play, Side } from '../types';
+import { renderAdvice } from './advice';
 import { exchangeText, renderField } from './field';
 
 type Blitz = 'off' | 'L' | 'R' | 'both';
@@ -151,6 +152,13 @@ export function renderDesigner(session: Session): HTMLElement {
       csv('beats', t('designer.beats'), current.beats, (v) => { current = { ...current, beats: v }; }),
       csv('weakVs', t('designer.weakVs'), current.weakVs, (v) => { current = { ...current, weakVs: v }; }),
       field(t('designer.coaching'), coaching),
+      renderAdvice(session, (item) => {
+        if (item.concept) change({ source: { kind: 'concept', id: item.concept } }, true);
+        else if (item.run) change({ source: { kind: 'run', id: item.run } }, true);
+        else if (item.formation) change({ formation: item.formation });
+        else return;
+        drawAll();
+      }),
     );
   }
 
