@@ -1,13 +1,13 @@
 import { formatCall, parseCall, spokenWords, type CallFields } from '../core/call';
 import { CONCEPTS } from '../core/concept';
-import { isCustom, moveRoutePoint } from '../core/edit';
+import { isCustom, movePlayer, moveRoutePoint, setDepth, toggleFlip } from '../core/edit';
 import { allowedModifiers, formationNames, resolveFormation } from '../core/formation';
 import { buildPaths } from '../core/geometry';
 import { applyHotRule } from '../core/hot';
 import { MOTIONS } from '../core/motion';
 import { numberReceivers } from '../core/numbering';
 import { createPlay, flipPlay, nextPlayId, playCall, playWarnings, regenerate } from '../core/play';
-import { needsJetMotion, RUNS } from '../core/runs';
+import { needsJetMotion, routeDef, RUNS } from '../core/runs';
 import { ROUTES } from '../core/routes';
 import { CATEGORIES, SITUATIONS } from '../data/categories';
 import { t, type TextKey } from '../i18n/en';
@@ -53,6 +53,7 @@ function change(patch: Partial<CallFields>, resetRead = false): void {
     else (merged as unknown as Record<string, unknown>)[k] = next[k];
   }
   if (resetRead) { merged.read = next.read; merged.launch = next.launch; merged.beats = next.beats; }
+  delete merged.alignment; // a structural change starts from the generated alignment again
   current = merged;
 }
 
@@ -97,6 +98,7 @@ export function renderDesigner(session: Session): HTMLElement {
       players: geometry.players, d: spot, geometry, progression: current.read.progression,
       // Dragging only edits the real play, never the blitz preview.
       onPointMove: blitz === 'off' ? (player, index, to) => { current = moveRoutePoint(current, player, index, to, spot); drawStage(); drawRight(); } : undefined,
+      onPlayerMove: blitz === 'off' ? (player, to) => { current = movePlayer(current, player, to); drawStage(); drawRight(); } : undefined,
     });
     stage.replaceChildren(svg, el('p', { className: 'numbers', textContent: t('designer.dragHint') }));
   }
@@ -107,7 +109,28 @@ export function renderDesigner(session: Session): HTMLElement {
     const list = el('ul', { className: 'assignments' });
     for (const a of current.assignments) {
       const label = labels[a.player as 'X'] ? ` (${labels[a.player as 'X']})` : '';
-      list.append(el('li', { textContent: `${a.player}${label}: ${a.custom ? 'custom route' : `${a.routeId}${a.depth ? '@' + a.depth : ''}`}` }));
+      const li = el('li', { className: 'assignment' });
+      li.dataset.player = a.player;
+      li.append(el('span', { textContent: `${a.player}${label}: ${a.custom ? 'custom route' : a.routeId ?? ''}${a.flip ? ' ⇄' : ''} ` }));
+      const route = a.routeId ? routeDef(a.routeId) : undefined;
+      if (route?.depthEditable && !a.custom) {
+        const nominal = route.path[0]![1];
+        const depth = el('input', { type: 'number', min: '1', max: '20', step: '0.5', value: String(a.depth ?? nominal), title: t('designer.depth') });
+        depth.dataset.ctl = `depth-${a.player}`;
+        depth.addEventListener('change', () => {
+          const v = Number(depth.value);
+          current = setDepth(current, a.player, depth.value === '' || !Number.isFinite(v) ? undefined : v);
+          drawStage(); drawRight();
+        });
+        li.append(depth);
+      }
+      if (a.routeId && !a.custom && a.player !== 'Q') {
+        const flip = el('button', { type: 'button', textContent: '⇄', title: t('designer.flipRoute') });
+        flip.dataset.ctl = `flip-${a.player}`;
+        flip.addEventListener('click', () => { current = toggleFlip(current, a.player); drawStage(); drawRight(); });
+        li.append(flip);
+      }
+      list.append(li);
     }
     const read = el('textarea', { rows: 3, value: current.read.preSnap });
     read.addEventListener('change', () => { current = { ...current, read: { ...current.read, preSnap: read.value } }; });

@@ -63,7 +63,8 @@ export function createPlay(id: string, c: CallFields, qDepth?: number): Play {
 /** "Reset": rebuild assignments from the source and tags, dropping manual route edits. */
 export function regenerate(p: Play): Play {
   const g = generate(p);
-  const out: Play = { ...p, assignments: g.assignments, exchanges: g.exchanges };
+  const { alignment: _a, ...rest } = p;
+  const out: Play = { ...rest, assignments: g.assignments, exchanges: g.exchanges };
   if (g.motion && !p.motion) out.motion = g.motion;
   return out;
 }
@@ -79,6 +80,7 @@ export function flipPlay(p: Play): Play {
     assignments: p.assignments.map((a) => (a.custom ? { ...a, custom: a.custom.map((q) => ({ x: neg(q.x), y: q.y })) } : a)),
     exchanges: p.exchanges.map((e) => ({ ...e, at: { x: neg(e.at.x), y: e.at.y } })),
   };
+  if (p.alignment) out.alignment = Object.fromEntries(Object.entries(p.alignment).map(([id, q]) => [id, { x: neg(q.x), y: q.y }]));
   if (p.launchSide) out.launchSide = other(p.launchSide);
   if (p.read.escape) out.read = { ...p.read, escape: other(p.read.escape) };
   if (p.name === playCall(p)) out.name = playCall(out);

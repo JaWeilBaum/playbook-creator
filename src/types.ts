@@ -15,6 +15,8 @@ export interface Play {
   id: string; wristband?: number; name: string;
   tempo?: 'Go' | 'Normal' | 'Freeze'; cadence?: string;
   formation: string; modifier?: Modifier; strength: Side; qDepth?: number; // qDepth added beyond spec §3
+  /** Hand-moved set positions (added beyond spec §3). Routes start from these; "Reset" clears them. */
+  alignment?: Partial<Record<Id, Pt>>;
   motion?: { type: string; player: Id };
   source: { kind: 'concept'; id: string } | { kind: 'digits'; x: number; y: number; z: number } | { kind: 'run'; id: string } | { kind: 'custom' };
   tags: { player: Id; routeId: string }[];
