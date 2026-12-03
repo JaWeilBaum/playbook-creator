@@ -39,5 +39,10 @@ npm run build       # typecheck + static build into dist/
 - `src/data/`: game data (formations, routes, concepts). Keep it out of UI code.
 - `src/github/`: GitHub REST API client.
 - `src/state/`: session, draft and persistence.
-- `src/ui/`: screens and rendering.
+- `src/ui/`: the old imperative screens (`renderX(session)` → HTMLElement). They are being ported to React.
+- `src/main.tsx`, `src/App.tsx`: React entry and root (session and theme providers, app shell, current screen).
+- `src/screens.tsx`: which component each route shows. Old screens go through `<ImperativeScreen render={renderX} />` (rendered inside `.legacy-ui`); a ported screen replaces its entry with a React component.
+- `src/components/`: app components (shell, sidebar, providers, bridge). Vendored shadcn/ui components live in `src/components/ui/`. React UI tests are `*.test.tsx` (jsdom).
+- `src/hooks/`: React hooks (`useSession`, `useTheme`, `useRoute`, `use-mobile`).
+- `src/lib/`: small shared helpers (`cn` in `utils.ts`).
 - `src/i18n/en.ts`: all UI text lives here, so other languages can be added later.

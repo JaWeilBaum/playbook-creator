@@ -184,6 +184,15 @@ export const en = {
   'history.tagName': 'Tag name (e.g. game-2027-05-08)',
   'history.notConnected': 'Connect to GitHub in Settings first.',
   'history.plays': 'plays',
+  'shell.navigation': 'Navigation',
+  'shell.navigationDescription': 'Switch between the screens of the app.',
+  'shell.screens': 'Screens',
+  'shell.toggleSidebar': 'Toggle sidebar',
+  'shell.close': 'Close',
+  'theme.label': 'Theme',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
+  'theme.system': 'System',
 } as const;
 
 export type TextKey = keyof typeof en;
