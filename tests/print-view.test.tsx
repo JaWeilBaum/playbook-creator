@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, expect, test, vi } from 'vitest';
 import { printView } from '@/components/print/printView';
 
@@ -38,7 +38,6 @@ test('the print root is marked light even when the app is dark', () => {
   document.documentElement.classList.add('dark');
   printView(<p>Card</p>);
   expect(root()).toHaveClass('light');
-  expect(root()!.closest('.legacy-ui')).toBeNull();
 });
 
 // Read from disk: vitest blanks CSS imports unless CSS processing is on.
@@ -56,11 +55,6 @@ test('dark utilities do not apply inside the print root', () => {
   expect(css).toContain('@custom-variant dark (&:where(.dark, .dark *):not(:where(.light, .light *)))');
 });
 
-test('the old print styles are gone', () => {
-  const style = readFileSync(`${process.cwd()}/src/style.css`, 'utf8');
-  const legacy = readFileSync(`${process.cwd()}/src/legacy.css`, 'utf8');
-  for (const s of [style, legacy]) {
-    expect(s).not.toContain('#print-root');
-    expect(s).not.toMatch(/\.(play-card|card-|band|sheet)/);
-  }
+test('the old stylesheets are gone; index.css is the only one', () => {
+  for (const f of ['style.css', 'legacy.css']) expect(existsSync(`${process.cwd()}/src/${f}`)).toBe(false);
 });

@@ -1,9 +1,8 @@
 import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { toast } from 'sonner';
 import { App } from '@/App';
-import { ImperativeScreen } from '@/components/ImperativeScreen';
-import { SessionProvider } from '@/components/SessionProvider';
 import { SIDEBAR_KEY } from '@/components/AppShell';
 import { parseCall } from '@/core/call';
 import { createPlay } from '@/core/play';
@@ -141,38 +140,29 @@ test('the theme menu switches between light, dark and system', async () => {
   expect(localStorage.getItem('theme')).toBe('system');
 });
 
-test('ImperativeScreen mounts the old screen in a legacy-ui container and re-renders on hashchange', () => {
-  const s = newSession();
-  let n = 0;
-  const renderOld = vi.fn((session: Session) => {
-    const el = document.createElement('section');
-    el.textContent = `old screen ${++n} ${session === s}`;
+test('toasts follow the app theme', async () => {
+  localStorage.setItem('theme', 'dark');
+  render(<App session={newSession()} />);
+  act(() => { toast('Hello'); });
+  const toaster = await waitFor(() => {
+    const el = document.querySelector('[data-sonner-toaster]');
+    if (!el) throw new Error('no toaster yet');
     return el;
   });
-  render(<SessionProvider session={s}><ImperativeScreen render={renderOld} /></SessionProvider>);
-  const box = screen.getByText('old screen 1 true').parentElement!;
-  expect(box).toHaveClass('legacy-ui');
-  setHash('#/designer?again');
-  expect(screen.getByText('old screen 2 true')).toBeInTheDocument();
-  expect(box.children).toHaveLength(1);
+  expect(toaster).toHaveAttribute('data-sonner-theme', 'dark');
 });
 
-test('the app mounts the old screen for the current route', () => {
-  // Fake old screens, so this test doesn't depend on which screens are still imperative.
+test('the app mounts the screen for the current route', () => {
   const saved = { ...SCREEN_VIEWS };
-  const fake = (text: string) => () => <ImperativeScreen render={() => Object.assign(document.createElement('section'), { textContent: text })} />;
-  SCREEN_VIEWS.defense = fake('old defense');
-  SCREEN_VIEWS.designer = fake('old designer');
+  SCREEN_VIEWS.defense = () => <p>fake defense</p>;
+  SCREEN_VIEWS.designer = () => <p>fake designer</p>;
   try {
     history.replaceState(null, '', '#/defense');
     render(<App session={newSession()} />);
-    const legacy = () => document.querySelector('main .legacy-ui') as HTMLElement;
-    expect(legacy()).not.toBeNull();
-    expect(within(legacy()).getByText('old defense')).toBeInTheDocument();
+    const main = () => document.querySelector('main') as HTMLElement;
+    expect(within(main()).getByText('fake defense')).toBeInTheDocument();
     setHash('#/nope');
-    expect(within(legacy()).getByText('old designer')).toBeInTheDocument();
-    // React UI never sits inside the legacy container.
-    expect(sidebar().closest('.legacy-ui')).toBeNull();
+    expect(within(main()).getByText('fake designer')).toBeInTheDocument();
   } finally {
     Object.assign(SCREEN_VIEWS, saved);
   }

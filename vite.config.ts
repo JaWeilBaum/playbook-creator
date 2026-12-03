@@ -20,6 +20,20 @@ export default defineConfig({
   plugins: [csp, react(), tailwindcss()],
   // `@/x` → `src/x` (kept in sync with `paths` in tsconfig.json).
   resolve: { alias: { '@': decodeURIComponent(new URL('./src', import.meta.url).pathname) } },
+  // Split vendor code out of the app chunk (keeps every chunk under 500 kB and lets
+  // browsers cache the libraries across app releases). All chunks stay same-origin files.
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
+            { name: 'vendor', test: /node_modules/, priority: 1 },
+          ],
+        },
+      },
+    },
+  },
   test: {
     projects: [
       // Plain .ts tests run in node; UI .ts tests opt into jsdom with a file comment.
