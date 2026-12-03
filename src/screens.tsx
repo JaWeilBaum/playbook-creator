@@ -6,7 +6,7 @@ import { renderDesigner } from '@/ui/designer';
 import { renderHistory } from '@/ui/history';
 import { renderPlaybook } from '@/ui/playbook';
 import { ScoutScreen } from '@/screens/ScoutScreen';
-import { renderSettings } from '@/ui/settings';
+import { SettingsScreen } from '@/screens/SettingsScreen';
 import { renderWristband } from '@/ui/wristband';
 
 /**
@@ -20,6 +20,6 @@ export const SCREEN_VIEWS: Record<ScreenId, () => ReactNode> = {
   defense: () => <ImperativeScreen render={renderDefense} />,
   wristband: () => <ImperativeScreen render={renderWristband} />,
   scout: () => <ScoutScreen />,
-  settings: () => <ImperativeScreen render={renderSettings} />,
+  settings: () => <SettingsScreen />,
   history: () => <ImperativeScreen render={renderHistory} />,
 };
