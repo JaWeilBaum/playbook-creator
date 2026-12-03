@@ -46,6 +46,11 @@
   --field-los: #1d4ed8;
   --field-no-run: rgba(214, 40, 40, 0.15);
   --field-no-run-own: rgba(214, 40, 40, 0.08);
+  --field-star: #b45309;
+  --defense-blitz: #b91c1c;
+  --defense-man: #6d28d9;
+  --defense-zone: #0f766e;
+  --defense-spy: #c2410c;
   --player-q: #111111;
   --player-c: #8a8a8a;
   --player-x: #d62828;
@@ -94,6 +99,11 @@
   --field-los: #60a5fa;
   --field-no-run: rgba(248, 113, 113, 0.22);
   --field-no-run-own: rgba(248, 113, 113, 0.12);
+  --field-star: #fbbf24;
+  --defense-blitz: #f87171;
+  --defense-man: #a78bfa;
+  --defense-zone: #2dd4bf;
+  --defense-spy: #fb923c;
   --player-q: #f4f4f5;
   --player-c: #a1a1aa;
   --player-x: #f87171;
@@ -143,6 +153,11 @@
   --field-los: #1d4ed8;
   --field-no-run: rgba(214, 40, 40, 0.15);
   --field-no-run-own: rgba(214, 40, 40, 0.08);
+  --field-star: #b45309;
+  --defense-blitz: #b91c1c;
+  --defense-man: #6d28d9;
+  --defense-zone: #0f766e;
+  --defense-spy: #c2410c;
   --player-q: #111111;
   --player-c: #8a8a8a;
   --player-x: #d62828;
@@ -199,6 +214,11 @@
   --color-field-los: var(--field-los);
   --color-field-no-run: var(--field-no-run);
   --color-field-no-run-own: var(--field-no-run-own);
+  --color-field-star: var(--field-star);
+  --color-defense-blitz: var(--defense-blitz);
+  --color-defense-man: var(--defense-man);
+  --color-defense-zone: var(--defense-zone);
+  --color-defense-spy: var(--defense-spy);
   --color-player-q: var(--player-q);
   --color-player-c: var(--player-c);
   --color-player-x: var(--player-x);
