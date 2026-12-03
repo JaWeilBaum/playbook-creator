@@ -176,8 +176,8 @@ test('opening a play from the playbook shows it in the designer', async () => {
   s.importText(JSON.stringify({ ...emptyPlaybook(), plays: [createPlay('p001', r.call)] }));
   history.replaceState(null, '', '#/playbook');
   render(<App session={s} />);
+  await user.click(within(screen.getByRole('article', { name: /Trips Left/ })).getByRole('button', { name: 'Open' }));
   const legacy = () => document.querySelector('main .legacy-ui') as HTMLElement;
-  await user.click(within(legacy()).getByRole('button', { name: 'Open' }));
   // jsdom fires hashchange asynchronously.
   await waitFor(() => expect(navLink('Designer')).toHaveAttribute('aria-current', 'page'));
   expect((within(legacy()).getByLabelText('Call') as HTMLInputElement).value).toMatch(/Trips Left/);
