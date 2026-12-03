@@ -65,10 +65,6 @@
 .commits li { margin: .3rem 0; }
 .warn { color: #b45309; }
 .call-text { font-size: 1.2rem; font-weight: 700; margin: 0; }
-.presets { display: grid; gap: .4rem; }
-.preset { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
-.saved-calls { padding-left: 1rem; margin: 0; }
-.designer.defense { grid-template-columns: 17rem minmax(0, 1fr) 22rem; }
 .panel label.check { display: flex; gap: .4rem; align-items: center; }
 .advice { display: grid; gap: .4rem; border-top: 1px solid #ddd; padding-top: .6rem; }
 .advice h4 { margin: .4rem 0 .2rem; }
