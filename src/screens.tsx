@@ -7,7 +7,7 @@ import { renderHistory } from '@/ui/history';
 import { renderPlaybook } from '@/ui/playbook';
 import { ScoutScreen } from '@/screens/ScoutScreen';
 import { SettingsScreen } from '@/screens/SettingsScreen';
-import { renderWristband } from '@/ui/wristband';
+import { WristbandScreen } from '@/screens/WristbandScreen';
 
 /**
  * What each route shows. A screen still built imperatively goes through the
@@ -18,7 +18,7 @@ export const SCREEN_VIEWS: Record<ScreenId, () => ReactNode> = {
   designer: () => <ImperativeScreen render={renderDesigner} />,
   playbook: () => <ImperativeScreen render={renderPlaybook} />,
   defense: () => <ImperativeScreen render={renderDefense} />,
-  wristband: () => <ImperativeScreen render={renderWristband} />,
+  wristband: () => <WristbandScreen />,
   scout: () => <ScoutScreen />,
   settings: () => <SettingsScreen />,
   history: () => <ImperativeScreen render={renderHistory} />,
