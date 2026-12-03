@@ -1,4 +1,5 @@
 import { END_ZONE, FIELD_LENGTH, fieldBounds, noRunZones } from '../core/field';
+import { defenderTriangle, exchangeLabel, exchangeText, pathD, routeEnd, starAt, zigzag } from '../core/fieldDraw';
 import type { PlayGeometry } from '../core/geometry';
 import type { DefPlayer, Id, Players, Pt } from '../types';
 
@@ -42,29 +43,7 @@ function fieldPoint(svg: SVGSVGElement, e: PointerEvent): Pt {
   return { x: r.x, y: -r.y };
 }
 
-/** Zig-zag along a path for the ball carrier: a small sideways wobble every yard. */
-function zigzag(points: Pt[]): Pt[] {
-  const out: Pt[] = [points[0]!];
-  let flip = 1;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!, b = points[i]!;
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    const steps = Math.max(1, Math.round(len));
-    const nx = len ? -(b.y - a.y) / len : 0, ny = len ? (b.x - a.x) / len : 0;
-    for (let k = 1; k < steps; k++) {
-      const t = k / steps;
-      out.push({ x: a.x + (b.x - a.x) * t + nx * 0.4 * flip, y: a.y + (b.y - a.y) * t + ny * 0.4 * flip });
-      flip = -flip;
-    }
-    out.push(b);
-  }
-  return out;
-}
-
-const EXCHANGE_LABEL: Record<string, string> = { handoff: 'H', backward: 'B', forward: 'F', fake: 'K' };
-const EXCHANGE_NAME: Record<string, string> = { handoff: 'Handoff', backward: 'Backward pass', forward: 'Forward pass', fake: 'Fake' };
-export const exchangeText = (e: { type: string; from: string; to: string | null; order: number }): string =>
-  `${e.order}. ${EXCHANGE_NAME[e.type] ?? e.type} ${e.from}${e.to ? ' → ' + e.to : ''}`;
+export { exchangeText };
 
 /** Follow the pointer until release. The designer redraws the field while dragging, so measure against whichever field is on screen. */
 function startDrag(svg: SVGSVGElement, onMove: (to: Pt) => void): void {
@@ -76,21 +55,13 @@ function startDrag(svg: SVGSVGElement, onMove: (to: Pt) => void): void {
 }
 
 function drawRoute(svg: SVGSVGElement, id: Id, points: Pt[], end: 'arrow' | 'stop', dashed: boolean, colour: string, carrier = false): void {
-  const d = (carrier ? zigzag(points) : points).map((q, i) => `${i ? 'L' : 'M'}${q.x} ${-q.y}`).join(' ');
-  const path = el('path', { d, fill: 'none', stroke: colour, 'stroke-width': 0.22, 'stroke-linejoin': 'round', 'data-route': id });
+  const path = el('path', { d: pathD(carrier ? zigzag(points) : points), fill: 'none', stroke: colour, 'stroke-width': 0.22, 'stroke-linejoin': 'round', 'data-route': id });
   if (dashed) path.setAttribute('stroke-dasharray', '0.6 0.5');
   svg.append(path);
-  if (dashed || points.length < 2) return;
-  const a = points[points.length - 2]!, b = points[points.length - 1]!;
-  const ang = Math.atan2(-(b.y - a.y), b.x - a.x);
-  const rot = (len: number, off: number): [number, number] => [b.x - Math.cos(ang) * len - Math.sin(ang) * off, -b.y - Math.sin(ang) * len + Math.cos(ang) * off];
-  if (end === 'arrow') {
-    const [x1, y1] = rot(1.1, 0.55), [x2, y2] = rot(1.1, -0.55);
-    svg.append(el('polygon', { points: `${b.x},${-b.y} ${x1},${y1} ${x2},${y2}`, fill: colour, 'data-end': 'arrow' }));
-  } else {
-    const [x1, y1] = rot(0, 0.8), [x2, y2] = rot(0, -0.8);
-    svg.append(el('line', { x1, y1, x2, y2, stroke: colour, 'stroke-width': 0.28, 'data-end': 'stop' }));
-  }
+  if (dashed) return;
+  const e = routeEnd(points, end);
+  if (e?.kind === 'arrow') svg.append(el('polygon', { points: e.points, fill: colour, 'data-end': 'arrow' }));
+  else if (e) svg.append(el('line', { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, stroke: colour, 'stroke-width': 0.28, 'data-end': 'stop' }));
 }
 
 const DEF_COLOUR: Record<DefPlayer['job'], string> = { blitz: '#b91c1c', man: '#6d28d9', zone: '#0f766e', spy: '#c2410c' };
@@ -108,7 +79,7 @@ function drawDefense(svg: SVGSVGElement, defenders: DefPlayer[], offense: Player
     }
     const g = el('g', { 'data-defender': d.label, opacity: ghost ? 0.45 : 1 });
     const tri = el('polygon', {
-      points: `${d.at.x - 1},${-d.at.y - 0.8} ${d.at.x + 1},${-d.at.y - 0.8} ${d.at.x},${-d.at.y + 1}`,
+      points: defenderTriangle(d.at),
       fill: ghost ? 'none' : colour, stroke: colour, 'stroke-width': 0.15,
     });
     if (ghost) tri.setAttribute('stroke-dasharray', '0.4 0.3');
@@ -168,7 +139,7 @@ export function renderField(opts: FieldOptions): SVGSVGElement {
       const g = el('g', { 'data-exchange': e.order });
       g.append(el('circle', { cx: e.at.x, cy: -e.at.y, r: 0.75, fill: '#fff', stroke: '#111', 'stroke-width': 0.12 }));
       const label = el('text', { x: e.at.x, y: -e.at.y + 0.33, 'text-anchor': 'middle', 'font-size': 0.95, 'font-weight': 700, fill: '#111', 'font-family': 'system-ui, sans-serif' });
-      label.textContent = EXCHANGE_LABEL[e.type] ?? '?';
+      label.textContent = exchangeLabel(e.type);
       const title = el('title', {});
       title.textContent = exchangeText(e);
       g.append(label, title);
@@ -177,7 +148,8 @@ export function renderField(opts: FieldOptions): SVGSVGElement {
     opts.progression?.forEach((id, i) => {
       const last = geometry.routes[id]?.points.at(-1);
       if (!last) return;
-      const star = el('text', { x: last.x > 7 ? last.x - 3.2 : last.x + 1, y: -last.y - 0.6, 'font-size': 1.6, 'font-weight': 700, fill: '#b45309', 'data-star': i + 1 });
+      const at = starAt(last);
+      const star = el('text', { x: at.x, y: at.y, 'font-size': 1.6, 'font-weight': 700, fill: '#b45309', 'data-star': i + 1 });
       star.textContent = `★${i + 1}`;
       svg.append(star);
     });
