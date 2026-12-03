@@ -5,9 +5,9 @@ import { SessionProvider } from '@/components/SessionProvider';
 import { parseCall } from '@/core/call';
 import { createPlay } from '@/core/play';
 import { emptyPlaybook } from '@/core/playbook';
+import { PlayCardPrint } from '@/components/print/PlayCardPrint';
 import { ScoutScreen } from '@/screens/ScoutScreen';
 import { Session } from '@/state/session';
-import { renderPlayCard } from '@/ui/card';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
 
 const mk = (id: string, text: string, extra: object = {}) => {
@@ -140,7 +140,8 @@ test('the play card shows the totals from the log', async () => {
   await type(user, 'Yards', '8');
   await add(user);
   const play = session.playbook.plays.find((p) => p.id === 'p001')!;
-  expect(renderPlayCard(play, session.playbook).textContent).toContain('1 calls, 100% complete, 8 yd avg');
+  const card = render(<PlayCardPrint plays={[play]} playbook={session.playbook} perPage={2} />);
+  expect(card.container).toHaveTextContent('1 calls, 100% complete, 8 yd avg');
 });
 
 test('the React screen is not rendered inside the legacy container', () => {

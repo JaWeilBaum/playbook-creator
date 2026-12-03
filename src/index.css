@@ -2,10 +2,13 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 
-/* `dark:` utilities follow the `dark` class on <html> (set by public/theme-init.js and useTheme). */
-@custom-variant dark (&:where(.dark, .dark *));
+/*
+ * `dark:` utilities follow the `dark` class on <html> (set by public/theme-init.js and useTheme).
+ * A `light` subtree (the print root) opts out, so printed views never pick up dark styles.
+ */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.light, .light *)));
 
-/* Light tokens. Player colours match PLAYER_COLOURS in src/ui/field.ts. */
+/* Light tokens. Player colours match the default playbook colours (emptyPlaybook in src/core/playbook.ts). */
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -234,4 +237,13 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
+}
+
+/* Print root: printView() (src/components/print) renders the print views into #print-root.
+   It is hidden on screen; when printing only it is shown, on white paper. */
+#print-root { display: none; }
+@media print {
+  html, body { background: #fff !important; }
+  body > :not(#print-root) { display: none !important; }
+  #print-root { display: block; background: #fff; color: #000; color-scheme: light; }
 }

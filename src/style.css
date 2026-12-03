@@ -1,52 +1,17 @@
 /*
  * Styles of the old imperative screens (src/ui/*). They are unlayered, so they beat
  * Tailwind utilities: scope any rule whose selector could match React UI (element
- * names, names Tailwind also uses such as .grid) with :where(.legacy-ui, #print-root), which keeps their specificity.
+ * names, names Tailwind also uses such as .grid) with :where(.legacy-ui), which keeps their specificity.
  */
-:where(.legacy-ui, #print-root) section { padding: 1rem; }
-.field { width: 100%; max-width: 34rem; max-height: 85vh; border: 1px solid #ccc; background: #fff; }
+:where(.legacy-ui) section { padding: 1rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .3rem; }
-:where(.legacy-ui, #print-root) fieldset label { display: block; font-size: .85rem; }
-
-/* Print: only #print-root is shown */
-#print-root { display: none; }
-@media print {
-  body > *:not(#print-root) { display: none !important; }
-  #print-root { display: block; }
-  .play-card { break-inside: avoid; page-break-inside: avoid; border: 1px solid #000; box-sizing: border-box; padding: 4mm; display: flex; flex-direction: column; overflow: hidden; margin-bottom: 0; }
-  .card-head { display: flex; gap: 4mm; align-items: baseline; border-bottom: 1px solid #000; padding-bottom: 1mm; margin-bottom: 2mm; }
-  .card-number { font-size: 22pt; font-weight: 800; }
-  .card-call { font-size: 16pt; font-weight: 700; }
-  .card-body { display: grid; grid-template-columns: 62mm 1fr; gap: 4mm; flex: 1; min-height: 0; }
-  .card-body svg { width: 62mm; height: auto; max-height: 100%; border: 1px solid #000; }
-  .card-info { font-size: 8.5pt; line-height: 1.25; overflow: hidden; }
-  .card-line { margin: 0 0 1mm; }
-  .card-assign { margin: 1mm 0; padding-left: 4mm; columns: 2; }
-  .card-scramble { font-size: 7pt; margin-top: 1mm; }
-}
+:where(.legacy-ui) fieldset label { display: block; font-size: .85rem; }
 
 .numbers-table { border-collapse: collapse; }
 .numbers-table th, .numbers-table td { text-align: left; padding: .2rem .6rem; border-bottom: 1px solid #eee; }
 .numbers-table input { width: 4rem; }
 .warnings { color: #b45309; margin: 0; }
 .preview { display: grid; gap: .6rem; }
-.sheet-row { display: flex; gap: .4rem; align-items: center; }
-.band { border: 1px solid #000; box-sizing: border-box; padding: 1.5mm; display: flex; flex-direction: column; background: #fff; font-family: system-ui, sans-serif; overflow: hidden; }
-.band-title { font-weight: 800; font-size: 3.2mm; }
-.band-cols { display: grid; flex: 1; min-height: 0; }
-.band-col { border-left: 1px solid #999; padding-left: 1mm; display: flex; flex-direction: column; }
-.band-col:first-child { border-left: 0; padding-left: 0; }
-.band-cell { font-size: calc((var(--h) - 8mm) / var(--rows) * .4); line-height: 1.1; overflow-wrap: anywhere; } /* calls wrap instead of being cut off */
-.band-cell b { font-weight: 800; }
-.band-colour { font-weight: 800; font-size: 3mm; text-align: center; color: #fff; }
-.band-colour.blue { background: #1d4ed8; } .band-colour.red { background: #d62828; } .band-colour.white { background: #fff; color: #000; border: 1px solid #000; }
-.sheet { columns: 2; column-gap: 8mm; font-size: 10pt; }
-.sheet-section { break-inside: avoid; margin-bottom: 4mm; }
-.sheet-section h3 { margin: 0 0 1mm; font-size: 11pt; border-bottom: 1px solid #000; }
-.sheet-section ul { list-style: none; margin: 0; padding: 0; }
-.sheet-section li { border-bottom: 1px dotted #888; min-height: 5.5mm; line-height: 5.5mm; }
-.sheet-section li.sheet-group { font-weight: 700; border-bottom: 0; font-size: 9pt; }
-@media print { .band { break-inside: avoid; margin-bottom: 6mm; } }
 
 .history { display: grid; gap: .6rem; max-width: 48rem; justify-items: start; }
 .commits { padding-left: 1rem; }
