@@ -9,7 +9,11 @@ A server-free web app for designing IFAF 5v5 flag football plays. Load your play
 - Every save is one commit, so you get full history, restore, and tags (for example `game-2027-05-08`).
 - Full build spec: [docs/spec.md](docs/spec.md). Progress: [milestones](../../milestones) and [issues](../../issues).
 
+![The Designer with a Trips Left – Jet – Flood play](docs/screenshots/designer-light.png)
+
 ## What it does
+
+A collapsible sidebar switches between the screens (`Ctrl+B` / `Cmd+B` toggles it; on a phone it opens as a sheet). The theme menu at the bottom of the sidebar picks **light**, **dark** or **system** (follows your OS). Printouts are always light.
 
 | Screen | |
 |---|---|
@@ -22,6 +26,10 @@ A server-free web app for designing IFAF 5v5 flag football plays. Load your play
 | **History** | View earlier versions, restore one as a new commit, tag a version. |
 
 The tool does not check whether a play is legal. That is the coach's job.
+
+| Playbook | Designer, dark theme |
+|---|---|
+| ![Playbook grid with play thumbnails and filters](docs/screenshots/playbook.png) | ![The Designer in the dark theme](docs/screenshots/designer-dark.png) |
 
 ## Set up your playbook
 
@@ -38,10 +46,19 @@ npm install
 npm run dev         # local dev server
 npm test            # unit tests (vitest)
 npm run typecheck
-npm run build       # static output in dist/
+npm run build       # typecheck + static output in dist/
+npm run preview     # serve the built dist/ locally
 ```
 
-Changes go through a feature branch and pull request. CI runs typecheck, tests and build; merging to `main` deploys to GitHub Pages. Game data (formations, routes, concepts) lives in `src/data/`; pure logic in `src/core/` with tests in `tests/`.
+Stack: Vite, TypeScript, React, Tailwind CSS v4 and [shadcn/ui](https://ui.shadcn.com) components (vendored in `src/components/ui/`, built on Radix), with lucide icons and sonner toasts. Everything is bundled; the built page loads no CDN code and sets a strict Content-Security-Policy (`script-src 'self'`, network only to `api.github.com`).
+
+- `src/core/`: pure play logic (no DOM), fully unit tested. Game data (formations, routes, concepts) lives in `src/data/`.
+- `src/state/`: the session (GitHub load/save, browser draft) and the Designer's store.
+- `src/screens/`: one React component per screen; `src/components/` has the app shell, the field (`field/Field.tsx`) and the print views (`print/`).
+- `src/i18n/en.ts`: all UI text. `src/index.css`: Tailwind, the light/dark theme tokens and print rules.
+- Tests live in `tests/` (Vitest; React components with Testing Library in jsdom).
+
+Changes go through a feature branch and pull request. CI runs typecheck, tests and build; merging to `main` deploys to GitHub Pages.
 
 ## License
 
