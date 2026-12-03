@@ -17,7 +17,6 @@
   -webkit-font-smoothing: auto;
   -moz-osx-font-smoothing: auto;
 }
-:where(.legacy-ui) { min-height: 100vh; }
 
 :where(.legacy-ui, #print-root),
 :where(.legacy-ui, #print-root) :where(*, ::before, ::after) {
