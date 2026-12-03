@@ -157,11 +157,11 @@ test('ImperativeScreen mounts the old screen in a legacy-ui container and re-ren
 });
 
 test('the app mounts the old screen for the current route', () => {
-  history.replaceState(null, '', '#/settings');
+  history.replaceState(null, '', '#/defense');
   render(<App session={newSession()} />);
   const legacy = document.querySelector('main .legacy-ui') as HTMLElement;
   expect(legacy).not.toBeNull();
-  expect(within(legacy).getByText('GitHub connection')).toBeInTheDocument();
+  expect(within(legacy).getByText('Saved calls')).toBeInTheDocument();
   setHash('#/nope');
   expect(within(document.querySelector('main .legacy-ui') as HTMLElement).getByLabelText('Formation')).toBeInTheDocument();
   // React UI never sits inside the legacy container.
