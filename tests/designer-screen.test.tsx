@@ -1,0 +1,406 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { SessionProvider } from '@/components/SessionProvider';
+import { Toaster } from '@/components/ui/sonner';
+import { DesignerScreen } from '@/screens/DesignerScreen';
+import { parseCall } from '@/core/call';
+import { createPlay } from '@/core/play';
+import { designer, openPlay, resetDesigner } from '@/state/designer';
+import { Session } from '@/state/session';
+import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/** matchMedia that reports a wide (>= 1024px) or narrow window. */
+function stubWidth(wide: boolean) {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+    matches: /min-width:\s*1024px/.test(query) ? wide : false, media: query, addEventListener: () => {}, removeEventListener: () => {},
+  })));
+}
+
+beforeEach(() => {
+  resetDesigner();
+  stubWidth(true);
+  Element.prototype.setPointerCapture = vi.fn();
+  Element.prototype.releasePointerCapture = vi.fn();
+});
+
+function open(session = new Session({ fetch: new FakeGithub().fetch, storage: memoryStorage() })) {
+  const view = render(<SessionProvider session={session}><DesignerScreen /><Toaster /></SessionProvider>);
+  return { session, user: userEvent.setup(), ...view };
+}
+
+const svg = () => document.querySelector('svg[data-field]') as SVGSVGElement;
+const callInput = () => screen.getByRole('combobox', { name: 'Call' }) as HTMLInputElement;
+const assignments = () => screen.getByRole('list', { name: 'Assignments' });
+const select = (name: string) => screen.getByRole('combobox', { name });
+const pick = async (user: User, label: string, option: string) => {
+  await user.click(select(label));
+  await user.click(await screen.findByRole('option', { name: option }));
+};
+const typeCall = async (user: User, text: string) => {
+  await user.clear(callInput());
+  await user.type(callInput(), `${text}{Enter}`);
+};
+/** Type into a number/text field and commit it (blur), like the old "change" event. */
+const enter = async (user: User, el: HTMLElement, value: string) => {
+  await user.clear(el);
+  if (value) await user.type(el, value);
+  await user.tab();
+};
+const click = (user: User, name: string) => user.click(screen.getByRole('button', { name }));
+const playerX = (id: string) => Number(svg().querySelector(`g[data-player="${id}"] circle`)!.getAttribute('cx'));
+const customBadge = () => screen.queryByText('Custom (edited by hand)');
+
+/** jsdom has no SVG geometry: client coordinates are the SVG's user units. */
+function identityCtm() {
+  const inv = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  (svg() as unknown as { getScreenCTM: () => unknown }).getScreenCTM = () => ({ inverse: () => inv });
+}
+function drag(el: Element, x: number, yDown: number) {
+  fireEvent.pointerDown(el, { pointerId: 1 });
+  fireEvent.pointerMove(el, { pointerId: 1, clientX: x, clientY: yDown }); // SVG y points down
+  fireEvent.pointerUp(el, { pointerId: 1 });
+}
+
+test('renders five players with letters and a route per receiver', () => {
+  open();
+  expect(screen.getByRole('img', { name: 'Field diagram' })).toBeInTheDocument();
+  for (const id of ['Q', 'C', 'X', 'Y', 'Z']) expect(svg().querySelector(`g[data-player="${id}"] text`)!.textContent).toBe(id);
+  expect(svg().querySelectorAll('path[data-route]')).toHaveLength(4);
+  expect(assignments()).toHaveTextContent('Z (S1): corner');
+  expect(callInput().value).toBe('Deuce Right – Mesh');
+});
+
+test('choosing a concept redraws the routes and the call', async () => {
+  const { user } = open();
+  await pick(user, 'Concept', 'Smash');
+  expect(callInput().value).toBe('Deuce Right – Smash');
+  expect(assignments()).toHaveTextContent('Y (S2): corner');
+});
+
+test('a typed call is parsed into the controls on Enter; a bad call shows the reason as you type', async () => {
+  const { user } = open();
+  await typeCall(user, 'Trips Left – Jet – Flood – C Wheel');
+  expect(select('Formation')).toHaveTextContent('Trips');
+  expect(select('Strength')).toHaveTextContent('Left');
+  expect(select('Motion')).toHaveTextContent('Jet');
+  expect(assignments()).toHaveTextContent('C: wheel');
+  expect(svg().querySelector('path[data-route="Y"][stroke-dasharray]')).not.toBeNull(); // dashed motion line
+  await user.clear(callInput());
+  await user.type(callInput(), 'Nope Right – Mesh');
+  expect(screen.getByRole('alert')).toHaveTextContent(/unknown formation/i);
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('alert')).toHaveTextContent(/unknown formation/i);
+  expect(select('Formation')).toHaveTextContent('Trips');
+});
+
+test('the call box previews the formatted call and its spoken words, and applies a picked suggestion', async () => {
+  const { user } = open();
+  await user.clear(callInput());
+  await user.type(callInput(), 'go - trips tight left - smash');
+  expect(callInput()).toHaveAttribute('aria-expanded', 'true');
+  const option = screen.getByRole('option', { name: /Go – Trips Tight Left – Smash/ });
+  expect(screen.getByText(/5 spoken words/)).toBeInTheDocument();
+  await user.click(option);
+  expect(callInput().value).toBe('Go – Trips Tight Left – Smash');
+  expect(select('Modifier')).toHaveTextContent('Tight');
+  expect(callInput()).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Escape in the call box goes back to the current call', async () => {
+  const { user } = open();
+  await user.clear(callInput());
+  await user.type(callInput(), 'Nope{Escape}');
+  expect(callInput().value).toBe('Deuce Right – Mesh');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('flip mirrors the field and the call', async () => {
+  const { user } = open();
+  expect(playerX('Z')).toBe(11);
+  await click(user, 'Flip');
+  expect(playerX('Z')).toBe(-11);
+  expect(callInput().value).toBe('Deuce Left – Mesh');
+  await click(user, 'Flip');
+  expect(playerX('Z')).toBe(11);
+});
+
+test('modifier is disabled where not allowed; tags replace a route', async () => {
+  const { user } = open();
+  await pick(user, 'Formation', 'Bunch');
+  expect(select('Modifier')).toBeDisabled();
+  await pick(user, 'Tag for C', 'wheel');
+  expect(callInput().value).toBe('Bunch Right – Mesh – C Wheel');
+  await pick(user, 'Tag for C', '(from play)');
+  expect(callInput().value).toBe('Bunch Right – Mesh');
+});
+
+test('run mode: pick a run, see exchanges and zig-zag carrier, warn about missing Gun', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Run / trick');
+  await pick(user, 'Run', 'Toss');
+  expect(callInput().value).toBe('Deuce Right – Toss');
+  expect(screen.getByText(/Gun/, { selector: '[data-warning]' })).toBeInTheDocument();
+  expect(svg().querySelector('g[data-exchange="1"] title')!.textContent).toBe('1. Backward pass Q → Y');
+  expect(screen.getByRole('list', { name: 'Exchanges' })).toHaveTextContent('Backward pass Q → Y');
+  await pick(user, 'Formation', 'Gun');
+  expect(document.querySelector('[data-warning]')).toBeNull();
+  await pick(user, 'Run', 'Jet');
+  expect(select('Motion')).toHaveTextContent('Jet'); // the run brings its own motion
+});
+
+test('long calls get a hint', async () => {
+  const { user } = open();
+  await typeCall(user, 'Go – Deuce Tight Right – X Zip – Smash – C Wheel');
+  expect(screen.getByText(/over 6 spoken words/i)).toBeInTheDocument();
+});
+
+test('digits mode builds routes from three digits; a digit can be changed', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Digits (X-Y-Z)');
+  expect(callInput().value).toBe('Deuce Right – 6-2-9');
+  expect(assignments()).toHaveTextContent('X (B1): dig');
+  await enter(user, screen.getByRole('spinbutton', { name: 'X' }), '3');
+  expect(callInput().value).toBe('Deuce Right – 3-2-9');
+});
+
+test('ball spot moves the no-run zone', async () => {
+  const { user } = open();
+  const zoneY = () => svg().querySelectorAll('rect')[3]!.getAttribute('y');
+  expect(zoneY()).toBe('-25');
+  await enter(user, screen.getByRole('spinbutton', { name: 'Ball to goal line (yd)' }), '8');
+  expect(zoneY()).toBe('-8');
+  expect(designer().spot).toBe(8);
+});
+
+test('number fields clamp to their range', async () => {
+  const { user } = open();
+  await enter(user, screen.getByRole('spinbutton', { name: 'QB depth (yd)' }), '9');
+  expect(designer().play.qDepth).toBe(5);
+  await enter(user, screen.getByRole('spinbutton', { name: 'QB depth (yd)' }), '4');
+  expect(designer().play.qDepth).toBeUndefined();
+});
+
+test('dragging a handle marks the play custom; reset clears it', async () => {
+  const { user } = open();
+  identityCtm();
+  expect(customBadge()).toBeNull();
+  const handle = svg().querySelector('circle.handle[data-player="Z"][data-index="2"]')!;
+  fireEvent.pointerDown(handle, { pointerId: 1 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 8, clientY: -15 });
+  expect(customBadge()).not.toBeNull();
+  expect(assignments()).toHaveTextContent('Z (S1): custom route');
+  const moved = svg().querySelector('circle.handle[data-player="Z"][data-index="2"]')!;
+  expect(moved.getAttribute('cx')).toBe('8');
+  expect(moved.getAttribute('cy')).toBe('-15');
+  fireEvent.pointerUp(handle, { pointerId: 1 });
+  await click(user, 'Reset routes');
+  expect(customBadge()).toBeNull();
+  expect(assignments()).toHaveTextContent('Z (S1): corner');
+});
+
+test('the blitz preview shows the hot routes and cannot be dragged', async () => {
+  const { user } = open();
+  const group = screen.getByRole('radiogroup', { name: 'Show blitz (hot rule)' });
+  expect(within(group).getByRole('radio', { name: 'Off' })).toBeChecked();
+  const routeZ = () => svg().querySelector('path[data-route="Z"]')!.getAttribute('d');
+  const before = routeZ();
+  await user.click(within(group).getByRole('radio', { name: 'Right' }));
+  expect(designer().blitz).toBe('R');
+  expect(routeZ()).not.toBe(before);
+  expect(svg().querySelector('circle.handle')).toBeNull();
+  await user.click(within(group).getByRole('radio', { name: 'Off' }));
+  expect(routeZ()).toBe(before);
+  expect(designer().play.assignments.find((a) => a.player === 'Z')!.routeId).toBe('corner'); // the play itself is untouched
+});
+
+test('save adds the play to the playbook and marks it unsaved', async () => {
+  const { user, session } = open();
+  await click(user, 'Save play to playbook');
+  expect(session.playbook.plays.map((p) => p.id)).toEqual(['p001']);
+  expect(session.playbook.plays[0]!.name).toBe('Deuce Right – Mesh');
+  expect(session.dirty).toBe(true);
+  expect(await screen.findByText(/Saved to the playbook.*\(p001\)/)).toBeInTheDocument();
+  await pick(user, 'Concept', 'Smash');
+  await click(user, 'Save play to playbook'); // same play id: replaced, not duplicated
+  expect(session.playbook.plays).toHaveLength(1);
+  await click(user, 'New play');
+  await click(user, 'Save play to playbook');
+  expect(session.playbook.plays.map((p) => p.id)).toEqual(['p001', 'p002']);
+});
+
+test('a read-only playbook refuses to save the play', async () => {
+  const session = new Session({ fetch: new FakeGithub().fetch, storage: memoryStorage() });
+  session.readOnly = true;
+  const { user } = open(session);
+  await click(user, 'Save play to playbook');
+  expect(session.playbook.plays).toHaveLength(0);
+  expect(await screen.findByText(/read-only/i)).toBeInTheDocument();
+});
+
+test('the QB read, progression, launch and play details edit the play', async () => {
+  const { user } = open();
+  const read = screen.getByRole('textbox', { name: 'QB pre-snap read' });
+  await user.clear(read);
+  await user.type(read, 'Count deep');
+  expect(designer().play.read.preSnap).toBe('Count deep');
+  await enter(user, screen.getByRole('textbox', { name: 'Progression (e.g. Z Y C)' }), 'z, y q c');
+  expect(designer().play.read.progression).toEqual(['Z', 'Y', 'C']);
+  expect(svg().querySelector('[data-star="3"]')).not.toBeNull();
+  await pick(user, 'Launch', 'Boot');
+  expect(designer().play.launch).toBe('Boot');
+  await pick(user, 'Category', 'Man beaters');
+  expect(designer().play.category).toBe('man');
+  await user.click(screen.getByRole('checkbox', { name: 'Score phase' }));
+  expect(designer().play.situations).toEqual(['score']);
+  await user.click(screen.getByRole('checkbox', { name: 'Score phase' }));
+  expect(designer().play.situations).toEqual([]);
+  await enter(user, screen.getByRole('textbox', { name: 'Built to beat (comma separated)' }), 'man, c1 ,');
+  expect(designer().play.beats).toEqual(['man', 'c1']);
+  await enter(user, screen.getByRole('textbox', { name: 'Weak against (comma separated)' }), 'c2');
+  expect(designer().play.weakVs).toEqual(['c2']);
+  await user.type(screen.getByRole('textbox', { name: 'Coaching points' }), 'Win inside');
+  expect(designer().play.coachingPoints).toBe('Win inside');
+});
+
+test('motion and motion player', async () => {
+  const { user } = open();
+  expect(select('Motion player')).toBeDisabled();
+  await pick(user, 'Motion', 'Jet');
+  await pick(user, 'Motion player', 'Z');
+  expect(callInput().value).toMatch(/Z Jet/);
+  await pick(user, 'Motion', 'None');
+  expect(designer().play.motion).toBeUndefined();
+});
+
+test('advice: pick what the defense shows, see suggestions and apply one', async () => {
+  const { user } = open();
+  const advice = () => screen.getByRole('region', { name: 'Advice' });
+  await pick(user, 'Defense shows', 'Cover 2');
+  expect(advice()).toHaveTextContent('Sideline hole at 12–15 yd, deep middle');
+  await user.click(within(advice()).getByRole('button', { name: 'flood' }));
+  expect(callInput().value).toBe('Deuce Right – Flood');
+  await pick(user, 'Defense shows', 'Cover 4');
+  await user.click(within(advice()).getByRole('button', { name: 'toss' }));
+  expect(callInput().value).toBe('Deuce Right – Toss');
+  await pick(user, 'Defense shows', 'Man / Cover 0');
+  await user.click(within(advice()).getByRole('button', { name: 'stack' }));
+  expect(callInput().value).toBe('Stack Right – Toss');
+  // advice with nothing to apply is plain text
+  expect(within(advice()).getByText('double moves').tagName).not.toBe('BUTTON');
+});
+
+test('advice lists the playbook plays that beat the look, and shows the motion test and checklist', async () => {
+  const { user } = open();
+  await click(user, 'Save play to playbook'); // Mesh beats man and c1
+  await pick(user, 'Defense shows', 'Man / Cover 0');
+  const advice = screen.getByRole('region', { name: 'Advice' });
+  expect(within(advice).getByRole('list', { name: 'Your plays that beat it' })).toHaveTextContent('Deuce Right – Mesh');
+  await user.click(within(advice).getByRole('button', { name: 'QB checklist' }));
+  expect(advice).toHaveTextContent(/count deep/i);
+  await user.click(within(advice).getByRole('button', { name: 'Motion test' }));
+  expect(advice).toHaveTextContent(/follows the motion/i);
+});
+
+test('advice can start from a saved defense call', async () => {
+  const session = new Session({ fetch: new FakeGithub().fetch, storage: memoryStorage() });
+  session.edit((pb) => ({ ...pb, defense: [{ rush: 'Duo', coverage: 'Man', tags: [], players: [], situations: [] }] }));
+  const { user } = open(session);
+  await pick(user, 'or a saved defense call', 'Duo Man');
+  expect(select('Defense shows')).toHaveTextContent('Man / Cover 0');
+  expect(screen.getByRole('region', { name: 'Advice' })).toHaveTextContent('No help, little time');
+});
+
+test('depth: a depth-editable route gets a control; changing it moves the break, clearing restores it', async () => {
+  const { user } = open();
+  const dig = () => screen.getByRole('spinbutton', { name: 'X: Break depth (yd from the line)' }) as HTMLInputElement;
+  expect(dig().value).toBe('3'); // Mesh: X runs drag at 3
+  await enter(user, dig(), '5');
+  expect(assignments()).not.toHaveTextContent('custom');
+  const y = (id: string) => Number(svg().querySelector(`path[data-route="${id}"]`)!.getAttribute('d')!.split(' ')[3]!.replace(/[^\d.-]/g, ''));
+  expect(y('X')).toBe(-5); // SVG y is upside down: the break is 5 yd downfield
+  expect(customBadge()).not.toBeNull();
+  await enter(user, dig(), '');
+  expect(dig().value).toBe('3');
+  expect(customBadge()).toBeNull();
+  expect(screen.queryByRole('spinbutton', { name: 'C: Break depth (yd from the line)' })).toBeNull(); // seam: depth is fixed
+});
+
+test('flip a route: the seam bends the other way and the play is custom until flipped back', async () => {
+  const { user } = open();
+  const endX = () => Number(svg().querySelector('path[data-route="C"]')!.getAttribute('d')!.split(' ').at(-2)!.replace(/[^\d.-]/g, ''));
+  const flipC = () => screen.getByRole('button', { name: 'C: Flip this route (inside / outside)' });
+  expect(endX()).toBe(-1);
+  await user.click(flipC());
+  expect(endX()).toBe(1);
+  expect(customBadge()).not.toBeNull();
+  await user.click(flipC());
+  expect(endX()).toBe(-1);
+  expect(customBadge()).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Q: Flip/ })).toBeNull();
+});
+
+test('dragging a player moves the set position and the route follows; reset and structural changes clear it', async () => {
+  const { user } = open();
+  identityCtm();
+  const z = () => playerX('Z');
+  drag(svg().querySelector('g[data-player="Z"] circle')!, 9, 2); // y down 2 = 2 yd behind the line
+  expect(z()).toBe(9);
+  expect(customBadge()).not.toBeNull();
+  expect(svg().querySelector('path[data-route="Z"]')!.getAttribute('d')).toMatch(/^M9 2/);
+  await click(user, 'Reset routes');
+  expect(z()).toBe(11);
+  drag(svg().querySelector('g[data-player="Z"] circle')!, 9, 2);
+  await pick(user, 'Formation', 'Trips');
+  expect(customBadge()).toBeNull();
+  expect(z()).toBe(11);
+});
+
+test('the QB circle is not draggable', () => {
+  open();
+  identityCtm();
+  drag(svg().querySelector('g[data-player="Q"] circle')!, 5, 4);
+  expect(playerX('Q')).toBe(0);
+});
+
+test('a choice route draws its man and zone branches', async () => {
+  const { user } = open();
+  await pick(user, 'Tag for Z', 'choice');
+  expect([...svg().querySelectorAll('text[data-branch]')].map((t) => t.getAttribute('data-branch'))).toEqual(['man', 'zone']);
+  expect(svg().querySelectorAll('path[data-route="Z"][stroke-dasharray]')).toHaveLength(2);
+  await pick(user, 'Tag for Z', '(from play)');
+  expect(svg().querySelector('text[data-branch]')).toBeNull();
+});
+
+test('the work survives leaving the screen', async () => {
+  const { user, unmount } = open();
+  await pick(user, 'Concept', 'Smash');
+  unmount();
+  open();
+  expect(callInput().value).toBe('Deuce Right – Smash');
+});
+
+test('a play opened elsewhere (the Playbook screen) shows up', () => {
+  open();
+  const r = parseCall('Trips Left – Flood');
+  if (!r.ok) throw new Error(r.error);
+  act(() => openPlay(createPlay('p009', r.call)));
+  expect(callInput().value).toBe('Trips Left – Flood');
+  expect(select('Formation')).toHaveTextContent('Trips');
+});
+
+test('under 1024px the side panels open as sheets', async () => {
+  stubWidth(false);
+  const { user } = open();
+  expect(callInput()).toBeInTheDocument(); // the call box stays on screen
+  expect(screen.queryByRole('combobox', { name: 'Formation' })).toBeNull();
+  await click(user, 'Play setup');
+  const setup = await screen.findByRole('dialog', { name: 'Play setup' });
+  expect(within(setup).getByRole('combobox', { name: 'Formation' })).toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  await click(user, 'Details');
+  const details = await screen.findByRole('dialog', { name: 'Details' });
+  expect(within(details).getByRole('list', { name: 'Assignments' })).toHaveTextContent('Z (S1): corner');
+});
