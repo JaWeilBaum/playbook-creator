@@ -1,6 +1,6 @@
 import { useId, useMemo, type ReactNode } from 'react';
 import { FilePlus2, FlipHorizontal2, Goal, PanelLeft, PanelRight, RotateCcw, Save } from 'lucide-react';
-import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { toast } from 'sonner';
 import { Field } from '@/components/field/Field';
 import { useSessionContext } from '@/components/SessionProvider';
@@ -31,20 +31,16 @@ function BlitzToggle() {
   return (
     <div className="flex items-center gap-2">
       <span id={labelId} className="hidden text-xs whitespace-nowrap text-muted-foreground @3xl:inline">{t('designer.blitz')}</span>
-      <RadioGroupPrimitive.Root
-        aria-labelledby={labelId} orientation="horizontal" value={blitz} onValueChange={(v) => setBlitz(v as Blitz)}
-        title={t('designer.blitz')}
-        className="inline-flex h-8 items-center rounded-md border bg-muted/50 p-0.5"
+      <ToggleGroup
+        type="single" variant="outline" size="sm" aria-labelledby={labelId} title={t('designer.blitz')}
+        value={blitz} onValueChange={(v) => { if (v) setBlitz(v as Blitz); }}
       >
         {BLITZ.map((b) => (
-          <RadioGroupPrimitive.Item
-            key={b} value={b}
-            className="h-full rounded-[5px] px-2.5 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-sm"
-          >
+          <ToggleGroupItem key={b} value={b} className="px-2.5 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
             {t(`designer.blitz.${b}` as TextKey)}
-          </RadioGroupPrimitive.Item>
+          </ToggleGroupItem>
         ))}
-      </RadioGroupPrimitive.Root>
+      </ToggleGroup>
     </div>
   );
 }
