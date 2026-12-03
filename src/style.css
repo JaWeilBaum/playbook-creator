@@ -43,10 +43,6 @@
   .card-scramble { font-size: 7pt; margin-top: 1mm; }
 }
 
-.wristband { display: grid; gap: .75rem; max-width: 60rem; }
-.band-options { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; }
-.band-options label { display: grid; gap: .2rem; font-size: .9rem; }
-.band-options input[type=number] { width: 5rem; }
 .numbers-table { border-collapse: collapse; }
 .numbers-table th, .numbers-table td { text-align: left; padding: .2rem .6rem; border-bottom: 1px solid #eee; }
 .numbers-table input { width: 4rem; }
