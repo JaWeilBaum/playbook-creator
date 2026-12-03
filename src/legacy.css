@@ -1,0 +1,41 @@
+/*
+ * Keeps the old imperative screens (src/ui/*) looking as before now that Tailwind's
+ * preflight is loaded. Inside .legacy-ui (and the print root) the elements preflight
+ * restyles go back to browser defaults, and the old UI stays light in dark mode.
+ *
+ * These rules are unlayered, so they beat preflight (in @layer base) but also Tailwind
+ * utilities: do not put React UI inside .legacy-ui. Selectors use :where() (zero
+ * specificity) so every rule in style.css still wins. Delete this file once the last
+ * old screen is gone.
+ */
+:where(.legacy-ui, #print-root) {
+  background: #fff;
+  color: #1a1a1a;
+  color-scheme: light;
+  line-height: normal;
+  font-family: system-ui, sans-serif;
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+}
+:where(.legacy-ui) { min-height: 100vh; }
+
+:where(.legacy-ui, #print-root),
+:where(.legacy-ui, #print-root) :where(*, ::before, ::after) {
+  box-sizing: content-box;
+}
+
+:where(.legacy-ui, #print-root)
+  :where(h1, h2, h3, h4, h5, h6, p, ul, ol, li, dl, dd, blockquote, figure, hr, a, b, strong, small, code, pre, table, th, td,
+    button, input, select, textarea, optgroup, option, fieldset, legend, summary, img) {
+  all: revert;
+}
+:where(.legacy-ui, #print-root) :where(input, textarea)::placeholder,
+:where(.legacy-ui, #print-root) :where(input)::file-selector-button {
+  all: revert;
+}
+
+/* Preflight makes svg/img blocks; the old field and card layouts expect inline. */
+:where(.legacy-ui, #print-root) :where(svg, img, video, canvas) {
+  display: revert;
+  vertical-align: revert;
+}

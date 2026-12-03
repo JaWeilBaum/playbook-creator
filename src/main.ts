@@ -9,6 +9,8 @@ import { renderPlaybook } from './ui/playbook';
 import { renderScout } from './ui/scout';
 import { renderSettings } from './ui/settings';
 import { renderStub } from './ui/screens';
+import './index.css';
+import './legacy.css';
 import './style.css';
 
 const root = document.getElementById('app')!;
