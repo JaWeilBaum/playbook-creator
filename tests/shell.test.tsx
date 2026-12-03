@@ -9,6 +9,7 @@ import { parseCall } from '@/core/call';
 import { createPlay } from '@/core/play';
 import { emptyPlaybook } from '@/core/playbook';
 import { useRoute } from '@/hooks/useRoute';
+import { SCREEN_VIEWS } from '@/screens';
 import { Session } from '@/state/session';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
 
@@ -157,15 +158,24 @@ test('ImperativeScreen mounts the old screen in a legacy-ui container and re-ren
 });
 
 test('the app mounts the old screen for the current route', () => {
-  history.replaceState(null, '', '#/defense');
-  render(<App session={newSession()} />);
-  const legacy = document.querySelector('main .legacy-ui') as HTMLElement;
-  expect(legacy).not.toBeNull();
-  expect(within(legacy).getByText('Saved calls')).toBeInTheDocument();
-  setHash('#/nope');
-  expect(within(document.querySelector('main .legacy-ui') as HTMLElement).getByLabelText('Formation')).toBeInTheDocument();
-  // React UI never sits inside the legacy container.
-  expect(sidebar().closest('.legacy-ui')).toBeNull();
+  // Fake old screens, so this test doesn't depend on which screens are still imperative.
+  const saved = { ...SCREEN_VIEWS };
+  const fake = (text: string) => () => <ImperativeScreen render={() => Object.assign(document.createElement('section'), { textContent: text })} />;
+  SCREEN_VIEWS.defense = fake('old defense');
+  SCREEN_VIEWS.designer = fake('old designer');
+  try {
+    history.replaceState(null, '', '#/defense');
+    render(<App session={newSession()} />);
+    const legacy = () => document.querySelector('main .legacy-ui') as HTMLElement;
+    expect(legacy()).not.toBeNull();
+    expect(within(legacy()).getByText('old defense')).toBeInTheDocument();
+    setHash('#/nope');
+    expect(within(legacy()).getByText('old designer')).toBeInTheDocument();
+    // React UI never sits inside the legacy container.
+    expect(sidebar().closest('.legacy-ui')).toBeNull();
+  } finally {
+    Object.assign(SCREEN_VIEWS, saved);
+  }
 });
 
 test('opening a play from the playbook shows it in the designer', async () => {

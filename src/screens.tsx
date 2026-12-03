@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { ImperativeScreen } from '@/components/ImperativeScreen';
 import type { ScreenId } from '@/router';
+import { DefenseScreen } from '@/screens/DefenseScreen';
 import { HistoryScreen } from '@/screens/HistoryScreen';
-import { renderDefense } from '@/ui/defense';
 import { renderDesigner } from '@/ui/designer';
 import { PlaybookScreen } from '@/screens/PlaybookScreen';
 import { ScoutScreen } from '@/screens/ScoutScreen';
@@ -17,7 +17,7 @@ import { WristbandScreen } from '@/screens/WristbandScreen';
 export const SCREEN_VIEWS: Record<ScreenId, () => ReactNode> = {
   designer: () => <ImperativeScreen render={renderDesigner} />,
   playbook: () => <PlaybookScreen />,
-  defense: () => <ImperativeScreen render={renderDefense} />,
+  defense: () => <DefenseScreen />,
   wristband: () => <WristbandScreen />,
   scout: () => <ScoutScreen />,
   settings: () => <SettingsScreen />,
