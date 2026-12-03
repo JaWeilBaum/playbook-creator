@@ -17,12 +17,6 @@
 .hint { margin: 0; font-size: .85rem; color: #555; }
 .panel input[type=text], .panel textarea { width: 100%; box-sizing: border-box; }
 @media (max-width: 1000px) { .designer { grid-template-columns: 1fr; } }
-.filters { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end; margin-bottom: 1rem; }
-.filters label { display: grid; gap: .2rem; font-size: .9rem; }
-:where(.legacy-ui, #print-root) .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; }
-.tile { border: 1px solid #ddd; border-radius: 6px; padding: .6rem; display: grid; gap: .4rem; align-content: start; }
-.tile h3 { margin: 0; font-size: 1rem; }
-.tile svg { width: 100%; height: auto; border: 1px solid #eee; }
 .actions { display: flex; flex-wrap: wrap; gap: .3rem; }
 :where(.legacy-ui, #print-root) fieldset label { display: block; font-size: .85rem; }
 

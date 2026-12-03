@@ -7,6 +7,7 @@ import { categoryLabel } from '../data/categories';
 import { t } from '../i18n/en';
 import type { Id, Play, Playbook } from '../types';
 import { exchangeText, renderField } from './field';
+import { printNodes } from './print';
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -70,6 +71,17 @@ export function renderPlayCard(p: Play, pb: Playbook): HTMLElement {
   card.append(head, h('div', 'card-body'));
   card.querySelector('.card-body')!.append(diagram, info);
   return card;
+}
+
+const PAGE_CSS: Record<1 | 2, string> = {
+  2: '@page { size: A4 portrait; margin: 8mm } .play-card { height: 138mm }',
+  1: '@page { size: A5 landscape; margin: 6mm } .play-card { height: 135mm }',
+};
+
+/** Print play cards sorted by wristband number: 2 per A4 page or 1 per A5 page. */
+export function printPlayCards(plays: Play[], pb: Playbook, perPage: 1 | 2): void {
+  const cards = [...plays].sort((a, b) => (a.wristband ?? 999) - (b.wristband ?? 999)).map((p) => renderPlayCard(p, pb));
+  printNodes(cards, PAGE_CSS[perPage]);
 }
 
 export type { Id };
