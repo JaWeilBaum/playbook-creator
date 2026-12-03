@@ -20,7 +20,8 @@ const light = tokens(css, ':root');
 const dark = tokens(css, '.dark');
 
 const PLAYERS = ['q', 'c', 'x', 'y', 'z'] as const;
-const FIELD = ['--field-turf', '--field-endzone', '--field-line', '--field-goal-line', '--field-los', '--field-no-run', '--field-no-run-own'];
+const FIELD = ['--field-turf', '--field-endzone', '--field-line', '--field-goal-line', '--field-los', '--field-no-run', '--field-no-run-own', '--field-star'];
+const DEFENSE = ['--defense-blitz', '--defense-man', '--defense-zone', '--defense-spy'];
 const SHADCN = ['--background', '--foreground', '--primary', '--primary-foreground', '--muted', '--border', '--input', '--ring', '--destructive', '--radius'];
 
 test('uses Tailwind v4 with a class-based dark variant', () => {
@@ -32,8 +33,8 @@ test('light player colours match the field renderer', () => {
   for (const p of PLAYERS) expect(light[`--player-${p}`]?.toLowerCase()).toBe(PLAYER_COLOURS[p.toUpperCase() as 'Q'].toLowerCase());
 });
 
-test('every shadcn, field and player token has a light and a dark value', () => {
-  const names = [...SHADCN, ...FIELD, ...PLAYERS.map((p) => `--player-${p}`), '--player-ink'];
+test('every shadcn, field, defense and player token has a light and a dark value', () => {
+  const names = [...SHADCN, ...FIELD, ...DEFENSE, ...PLAYERS.map((p) => `--player-${p}`), '--player-ink'];
   for (const n of names) {
     expect(light[n], `light ${n}`).toBeDefined();
     if (n !== '--radius') expect(dark[n], `dark ${n}`).toBeDefined();
