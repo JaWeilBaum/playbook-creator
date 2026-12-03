@@ -8,6 +8,7 @@ export const en = {
   'nav.settings': 'Settings',
   'nav.history': 'History',
   'stub.comingSoon': 'Coming soon',
+  'field.label': 'Field diagram',
   'designer.formation': 'Formation',
   'designer.strength': 'Strength',
   'designer.strength.R': 'Right',
