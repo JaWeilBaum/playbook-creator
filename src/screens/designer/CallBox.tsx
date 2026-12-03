@@ -101,10 +101,10 @@ export function CallBox() {
             key={s} id={`${listId}-${i}`} role="option" aria-selected={i === active}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => apply(s)}
-            className={cn('flex cursor-default items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-sm', i === active ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60')}
+            className={cn('flex cursor-default flex-wrap items-baseline justify-between gap-x-3 rounded-sm px-2 py-1.5 text-sm', i === active ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60')}
           >
-            <span className="truncate font-medium">{s}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">{i === 0 && s === formatted ? t('designer.callPreview') : t('designer.fromPlaybook')}</span>
+            <span className="font-medium">{s}</span>
+            <span className="text-xs text-muted-foreground">{i === 0 && s === formatted ? t('designer.callPreview') : t('designer.fromPlaybook')}</span>
           </li>
         ))}
       </ul>
