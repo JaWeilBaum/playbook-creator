@@ -159,8 +159,3 @@ test('prints the shown plays as cards, sorted by wristband number, 2 per A4 or 1
   act(() => { window.dispatchEvent(new Event('afterprint')); });
   await user.click(screen.getByRole('button', { name: 'Clear filters' }));
 });
-
-test('the React screen is not rendered inside the legacy container', () => {
-  open();
-  expect(screen.getByRole('heading', { name: 'Playbook' }).closest('.legacy-ui')).toBeNull();
-});

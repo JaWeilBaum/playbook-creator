@@ -210,7 +210,7 @@ test('the theme choice switches between light, dark and system', async () => {
   expect(localStorage.getItem('theme')).toBe('light');
 });
 
-test('the app shows the React settings screen (not legacy) and feedback appears as a toast', async () => {
+test('the app shows the settings screen and feedback appears as a toast', async () => {
   const user = userEvent.setup();
   history.replaceState(null, '', '#/settings');
   const { gh, s } = setup();
@@ -218,7 +218,6 @@ test('the app shows the React settings screen (not legacy) and feedback appears 
   s.connect({ owner: 'me', repo: 'data', branch: 'main', token: 'bad' }, false);
   render(<App session={s} />);
   const main = document.querySelector('main')!;
-  expect(main.querySelector('.legacy-ui')).toBeNull();
   expect(within(main).getByText('GitHub connection')).toBeInTheDocument();
   await user.click(button('Load playbook.json'));
   const toaster = await waitFor(() => {

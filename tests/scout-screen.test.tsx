@@ -143,8 +143,3 @@ test('the play card shows the totals from the log', async () => {
   const card = render(<PlayCardPrint plays={[play]} playbook={session.playbook} perPage={2} />);
   expect(card.container).toHaveTextContent('1 calls, 100% complete, 8 yd avg');
 });
-
-test('the React screen is not rendered inside the legacy container', () => {
-  open();
-  expect(screen.getByRole('heading', { name: 'Self-scout' }).closest('.legacy-ui')).toBeNull();
-});

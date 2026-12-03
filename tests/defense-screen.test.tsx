@@ -182,8 +182,3 @@ test('the call being built survives leaving and coming back to the screen', asyn
   open();
   expect(callText()).toBe('Duo 3 Spy');
 });
-
-test('the React screen is not rendered inside the legacy container', () => {
-  open();
-  expect(screen.getByRole('heading', { name: 'Defense' }).closest('.legacy-ui')).toBeNull();
-});

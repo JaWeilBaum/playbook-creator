@@ -178,13 +178,12 @@ test('without a connection it says so and links to Settings', () => {
   expect(screen.queryByRole('button', { name: 'Tag latest version' })).not.toBeInTheDocument();
 });
 
-test('the app shows the React History screen (not the legacy bridge) with toasts mounted', async () => {
+test('the app shows the History screen with toasts mounted', async () => {
   const user = userEvent.setup();
   const { gh, s } = await setup();
   render(<App session={s} />);
   expect(screen.getByRole('heading', { level: 1, name: 'History' })).toBeInTheDocument();
   await waitFor(() => expect(bodyRows()).toHaveLength(2));
-  expect(versionsTable().closest('.legacy-ui')).toBeNull();
   await user.type(screen.getByLabelText('Tag name'), 'v1');
   await user.click(screen.getByRole('button', { name: 'Tag latest version' }));
   expect(await screen.findByText(/tagged the latest version as v1/i)).toBeInTheDocument();

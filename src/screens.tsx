@@ -8,11 +8,7 @@ import { ScoutScreen } from '@/screens/ScoutScreen';
 import { SettingsScreen } from '@/screens/SettingsScreen';
 import { WristbandScreen } from '@/screens/WristbandScreen';
 
-/**
- * What each route shows. A screen still built imperatively goes through the
- * ImperativeScreen bridge; when a screen is ported to React, replace its entry
- * with the component, e.g. `designer: () => <DesignerScreen />`.
- */
+/** What each route shows. */
 export const SCREEN_VIEWS: Record<ScreenId, () => ReactNode> = {
   designer: () => <DesignerScreen />,
   playbook: () => <PlaybookScreen />,
