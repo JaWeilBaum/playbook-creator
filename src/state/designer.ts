@@ -1,0 +1,125 @@
+import { useSyncExternalStore } from 'react';
+import { parseCall, type CallFields } from '../core/call';
+import { allowedModifiers } from '../core/formation';
+import { createPlay, flipPlay, nextPlayId, playCall, regenerate } from '../core/play';
+import { needsJetMotion } from '../core/runs';
+import type { Play } from '../types';
+import type { Session } from './session';
+
+/** Blitz preview on the designer field: which side(s) show the hot-rule routes. */
+export type Blitz = 'off' | 'L' | 'R' | 'both';
+
+export interface DesignerState {
+  /** The play being designed (id "draft" until it is saved). */
+  play: Play;
+  /** Yards from the ball to the attacked goal line. */
+  spot: number;
+  blitz: Blitz;
+  /** Advice row chosen in the advice panel ('' = none). */
+  adviceRow: string;
+}
+
+const START = 'Deuce Right – Mesh';
+
+function initial(): DesignerState {
+  const r = parseCall(START);
+  if (!r.ok) throw new Error(r.error);
+  return { play: createPlay('draft', r.call), spot: 25, blitz: 'off', adviceRow: '' };
+}
+
+// Module level, so the work survives switching screens.
+let state: DesignerState = initial();
+const listeners = new Set<() => void>();
+
+function update(patch: Partial<DesignerState>): void {
+  state = { ...state, ...patch };
+  for (const fn of listeners) fn();
+}
+
+/** The current designer state (a new object after every change). */
+export const designer = (): DesignerState => state;
+
+export function subscribe(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
+/** The designer state; the component re-renders on every change. */
+export function useDesigner(): DesignerState {
+  return useSyncExternalStore(subscribe, designer, designer);
+}
+
+/** Back to the starting draft (tests). */
+export function resetDesigner(): void {
+  state = initial();
+  for (const fn of listeners) fn();
+}
+
+export function setPlay(next: Play | ((p: Play) => Play)): void {
+  update({ play: typeof next === 'function' ? next(state.play) : next });
+}
+export const setSpot = (spot: number): void => update({ spot });
+export const setBlitz = (blitz: Blitz): void => update({ blitz });
+export const setAdviceRow = (adviceRow: string): void => update({ adviceRow });
+
+/** Load an existing play into the designer (used by the Playbook screen). */
+export function openPlay(p: Play): void {
+  update({ play: structuredClone(p), blitz: 'off' });
+}
+
+function fieldsOf(p: Play): CallFields {
+  const source = p.source.kind === 'concept' || p.source.kind === 'digits' || p.source.kind === 'run' ? p.source : ({ kind: 'concept', id: 'mesh' } as const);
+  return { tempo: p.tempo, formation: p.formation, modifier: p.modifier, strength: p.strength, motion: p.motion as CallFields['motion'], source, tags: p.tags };
+}
+
+/** Rebuild the play from changed call fields. Hand edits are dropped; the read text stays unless `resetRead` (the concept changed). */
+export function changeCall(patch: Partial<CallFields>, resetRead = false): void {
+  const current = state.play;
+  const f = { ...fieldsOf(current), ...patch };
+  // Motion that a Jet-based run added for itself goes away when the play no longer needs it.
+  const wasJetRun = current.source.kind === 'run' && needsJetMotion(current.source.id);
+  const stillJetRun = f.source.kind === 'run' && needsJetMotion(f.source.id);
+  if (patch.source && wasJetRun && !stillJetRun && f.motion?.type === 'Jet' && f.motion.player === 'Y') f.motion = undefined;
+  if (f.modifier && !allowedModifiers(f.formation).includes(f.modifier)) f.modifier = undefined;
+  const next = createPlay(current.id, f, current.qDepth);
+  const merged: Play = { ...current, formation: next.formation, strength: next.strength, source: next.source, tags: next.tags, assignments: next.assignments, exchanges: next.exchanges, name: next.name };
+  for (const k of ['tempo', 'modifier', 'motion'] as const) {
+    if (next[k] === undefined) delete merged[k];
+    else (merged as unknown as Record<string, unknown>)[k] = next[k];
+  }
+  if (resetRead) { merged.read = next.read; merged.launch = next.launch; merged.beats = next.beats; }
+  delete merged.alignment; // a structural change starts from the generated alignment again
+  update({ play: merged });
+}
+
+/** Parse a typed call and apply it. A typed call is the whole truth: anything it leaves out (tempo, modifier, motion) is cleared. */
+export function applyCall(text: string): { ok: true } | { ok: false; error: string } {
+  const r = parseCall(text);
+  if (!r.ok) return r;
+  changeCall({ tempo: undefined, modifier: undefined, motion: undefined, ...r.call }, true);
+  return { ok: true };
+}
+
+export const flip = (): void => setPlay(flipPlay);
+/** Drop hand edits: routes and alignment come from the source again. */
+export const resetRoutes = (): void => setPlay(regenerate);
+/** Keep the drawing but treat it as a new, unsaved play. */
+export const newPlay = (): void => setPlay((p) => ({ ...p, id: 'draft' }));
+
+/** Change the QB depth (4 yd is the default and is not stored). */
+export function setQDepth(v: number): void {
+  const next = regenerate({ ...state.play, qDepth: v === 4 ? undefined : v });
+  if (v === 4) delete next.qDepth;
+  setPlay(next);
+}
+
+/** Put the play into the session's playbook: a draft gets the next free id, a saved play is replaced. */
+export function savePlay(session: Session): { ok: true; id: string } | { ok: false } {
+  if (session.readOnly) return { ok: false };
+  const current = state.play;
+  const id = current.id === 'draft' ? nextPlayId(session.playbook) : current.id;
+  const saved: Play = { ...current, id, name: playCall(current) };
+  update({ play: saved });
+  session.edit((pb) => ({ ...pb, plays: [...pb.plays.filter((p) => p.id !== saved.id), saved] }));
+  return { ok: true, id };
+}

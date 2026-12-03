@@ -4,19 +4,7 @@
  * names, names Tailwind also uses such as .grid) with :where(.legacy-ui, #print-root), which keeps their specificity.
  */
 :where(.legacy-ui, #print-root) section { padding: 1rem; }
-.designer { display: grid; grid-template-columns: 16rem 1fr; gap: 1.5rem; align-items: start; }
-.panel { display: grid; gap: .75rem; }
-.panel label { display: grid; gap: .25rem; font-size: .9rem; }
 .field { width: 100%; max-width: 34rem; max-height: 85vh; border: 1px solid #ccc; background: #fff; }
-.numbers { font-family: ui-monospace, monospace; }
-@media (max-width: 700px) { .designer { grid-template-columns: 1fr; } }
-.designer { grid-template-columns: 17rem minmax(0, 1fr) 15rem; }
-.designer .right { align-content: start; }
-.assignments { padding-left: 1.1rem; margin: 0; }
-.badge { background: #fef3c7; padding: .2rem .5rem; border-radius: 4px; width: fit-content; }
-.hint { margin: 0; font-size: .85rem; color: #555; }
-.panel input[type=text], .panel textarea { width: 100%; box-sizing: border-box; }
-@media (max-width: 1000px) { .designer { grid-template-columns: 1fr; } }
 .actions { display: flex; flex-wrap: wrap; gap: .3rem; }
 :where(.legacy-ui, #print-root) fieldset label { display: block; font-size: .85rem; }
 

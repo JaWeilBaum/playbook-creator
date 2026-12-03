@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { parseCall } from '@/core/call';
+import { createPlay, playCall } from '@/core/play';
+import { Session } from '@/state/session';
+import {
+  applyCall, changeCall, designer, flip, newPlay, openPlay, resetDesigner, resetRoutes, savePlay, setAdviceRow, setBlitz, setPlay, setSpot,
+  subscribe, useDesigner,
+} from '@/state/designer';
+import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
+
+const mk = (id: string, text: string) => {
+  const r = parseCall(text);
+  if (!r.ok) throw new Error(r.error);
+  return createPlay(id, r.call);
+};
+const newSession = () => new Session({ fetch: new FakeGithub().fetch, storage: memoryStorage() });
+
+beforeEach(() => resetDesigner());
+
+test('starts with a draft Deuce Right – Mesh, ball at 25, no blitz, no advice row', () => {
+  const s = designer();
+  expect(s.play.id).toBe('draft');
+  expect(playCall(s.play)).toBe('Deuce Right – Mesh');
+  expect(s.spot).toBe(25);
+  expect(s.blitz).toBe('off');
+  expect(s.adviceRow).toBe('');
+});
+
+test('openPlay loads a copy of the play and turns the blitz preview off', () => {
+  setBlitz('L');
+  const p = mk('p007', 'Trips Left – Flood');
+  openPlay(p);
+  expect(designer().play).toEqual(p);
+  expect(designer().play).not.toBe(p);
+  expect(designer().blitz).toBe('off');
+});
+
+test('subscribers hear every change and can unsubscribe', () => {
+  const fn = vi.fn();
+  const off = subscribe(fn);
+  setSpot(10);
+  setBlitz('both');
+  expect(fn).toHaveBeenCalledTimes(2);
+  off();
+  setSpot(12);
+  expect(fn).toHaveBeenCalledTimes(2);
+  expect(designer().spot).toBe(12);
+});
+
+test('useDesigner re-renders on changes; state survives unmounting', () => {
+  const { result, unmount } = renderHook(() => useDesigner());
+  act(() => setSpot(8));
+  expect(result.current.spot).toBe(8);
+  unmount();
+  const again = renderHook(() => useDesigner());
+  expect(again.result.current.spot).toBe(8);
+});
+
+test('changeCall rebuilds the play; a modifier the formation does not allow is dropped', () => {
+  applyCall('Deuce Tight Right – Mesh');
+  expect(designer().play.modifier).toBe('Tight');
+  changeCall({ formation: 'Bunch' });
+  expect(designer().play.modifier).toBeUndefined();
+  expect(playCall(designer().play)).toBe('Bunch Right – Mesh');
+});
+
+test('changeCall keeps the read text unless asked to reset it', () => {
+  setPlay((p) => ({ ...p, read: { ...p.read, preSnap: 'mine' } }));
+  changeCall({ formation: 'Trips' });
+  expect(designer().play.read.preSnap).toBe('mine');
+  changeCall({ source: { kind: 'concept', id: 'smash' } }, true);
+  expect(designer().play.read.preSnap).not.toBe('mine');
+});
+
+test('a structural change drops the hand-set alignment', () => {
+  setPlay((p) => ({ ...p, alignment: { Z: { x: 9, y: -2 } } }));
+  changeCall({ formation: 'Trips' });
+  expect(designer().play.alignment).toBeUndefined();
+});
+
+test('a Jet run brings its motion; leaving the run takes that motion away', () => {
+  changeCall({ source: { kind: 'run', id: 'jet' } }, true);
+  expect(designer().play.motion).toEqual({ type: 'Jet', player: 'Y' });
+  changeCall({ source: { kind: 'concept', id: 'mesh' } }, true);
+  expect(designer().play.motion).toBeUndefined();
+});
+
+test('applyCall: a typed call is the whole truth; a bad call returns the reason and changes nothing', () => {
+  applyCall('Go – Trips Left – Jet – Flood – C Wheel');
+  expect(playCall(designer().play)).toBe('Go – Trips Left – Jet – Flood – C Wheel');
+  expect(applyCall('Deuce Right – Mesh')).toEqual({ ok: true });
+  expect(designer().play.tempo).toBeUndefined();
+  expect(designer().play.motion).toBeUndefined();
+  const r = applyCall('Nope Right – Mesh');
+  expect(r.ok).toBe(false);
+  expect(!r.ok && r.error).toMatch(/unknown formation/i);
+  expect(playCall(designer().play)).toBe('Deuce Right – Mesh');
+});
+
+test('flip, reset routes and new play', () => {
+  flip();
+  expect(playCall(designer().play)).toBe('Deuce Left – Mesh');
+  setPlay((p) => ({ ...p, id: 'p004', alignment: { Z: { x: -9, y: -1 } } }));
+  resetRoutes();
+  expect(designer().play.alignment).toBeUndefined();
+  newPlay();
+  expect(designer().play.id).toBe('draft');
+  expect(playCall(designer().play)).toBe('Deuce Left – Mesh');
+});
+
+test('savePlay adds a draft with the next id, replaces a saved one, and refuses read-only playbooks', () => {
+  const session = newSession();
+  expect(savePlay(session)).toEqual({ ok: true, id: 'p001' });
+  expect(session.playbook.plays.map((p) => [p.id, p.name])).toEqual([['p001', 'Deuce Right – Mesh']]);
+  expect(designer().play.id).toBe('p001');
+  changeCall({ source: { kind: 'concept', id: 'smash' } }, true);
+  savePlay(session);
+  expect(session.playbook.plays.map((p) => [p.id, p.name])).toEqual([['p001', 'Deuce Right – Smash']]);
+  newPlay();
+  savePlay(session);
+  expect(session.playbook.plays.map((p) => p.id)).toEqual(['p001', 'p002']);
+  session.readOnly = true;
+  newPlay();
+  expect(savePlay(session)).toEqual({ ok: false });
+  expect(session.playbook.plays).toHaveLength(2);
+});
+
+test('the advice row is kept in the store', () => {
+  setAdviceRow('cover2');
+  expect(designer().adviceRow).toBe('cover2');
+});

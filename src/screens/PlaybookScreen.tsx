@@ -19,7 +19,7 @@ import { CATEGORIES, categoryLabel } from '@/data/categories';
 import { t } from '@/i18n/en';
 import type { Play, Playbook } from '@/types';
 import { printPlayCards } from '@/ui/card';
-import { openPlay } from '@/ui/designer';
+import { openPlay } from '@/state/designer';
 
 const ALL = 'all';
 /** Filters are kept between visits to the screen (as before the port). */
