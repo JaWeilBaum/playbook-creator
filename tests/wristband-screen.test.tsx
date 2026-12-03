@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { SessionProvider } from '@/components/SessionProvider';
@@ -41,7 +41,7 @@ const setNumber = async (user: ReturnType<typeof userEvent.setup>, name: string 
 
 beforeEach(() => {
   resetWristbandScreen();
-  document.getElementById('print-root')?.remove();
+  window.dispatchEvent(new Event('afterprint'));
 });
 
 test('has a wristband and a call sheet tab', () => {
@@ -118,19 +118,23 @@ test('band options are kept when the screen is opened again', async () => {
   expect(band('QB').style.width).toBe('100mm');
 });
 
-test('printing the wristbands builds the bands in #print-root', async () => {
-  const print = vi.fn();
+test('printing the wristbands renders the bands into #print-root and clears it afterwards', async () => {
+  let printed: HTMLElement[] = [];
+  const print = vi.fn(() => {
+    printed = within(document.getElementById('print-root')!).getAllByRole('region');
+  });
   vi.stubGlobal('print', print);
   const { user } = open();
   await user.click(screen.getByRole('button', { name: 'Assign free numbers' }));
   await user.click(screen.getByRole('checkbox', { name: 'Also print receiver bands (X, Y, Z, C)' }));
   await user.click(screen.getByRole('button', { name: 'Print wristbands' }));
   expect(print).toHaveBeenCalledOnce();
-  const root = document.getElementById('print-root')!;
-  const printed = [...root.querySelectorAll<HTMLElement>('.band')];
-  expect(printed.map((b) => b.querySelector('.band-title')!.textContent)).toEqual(['QB', 'X', 'Y', 'Z', 'C']);
+  expect(printed.map((b) => b.getAttribute('aria-label'))).toEqual(['Band QB', 'Band X', 'Band Y', 'Band Z', 'Band C']);
   expect(printed[0]!.style.width).toBe('130mm');
+  expect(printed[0]!.style.height).toBe('70mm');
   expect(printed[0]!.textContent).toContain('20 Deuce Right – Mesh');
+  act(() => { window.dispatchEvent(new Event('afterprint')); });
+  expect(document.getElementById('print-root')).toBeNull();
 });
 
 test('call sheet shows plays for their situation and sections can be hidden and moved', async () => {
@@ -152,15 +156,18 @@ test('call sheet shows plays for their situation and sections can be hidden and 
   expect(headings()[0]).toBe('Script (first 6–8)');
 });
 
-test('printing the call sheet builds the visible sections in #print-root', async () => {
-  const print = vi.fn();
+test('printing the call sheet renders the visible sections into #print-root', async () => {
+  let titles: string[] = [];
+  const print = vi.fn(() => {
+    titles = within(document.getElementById('print-root')!).getAllByRole('heading', { level: 3 }).map((h) => h.textContent!);
+  });
   vi.stubGlobal('print', print);
   const { user } = open();
   await user.click(screen.getByRole('tab', { name: 'Call sheet' }));
   await user.click(screen.getByRole('checkbox', { name: 'Script (first 6–8)' }));
   await user.click(screen.getByRole('button', { name: 'Print call sheet' }));
   expect(print).toHaveBeenCalledOnce();
-  const titles = [...document.querySelectorAll('#print-root .sheet-section h3')].map((h) => h.textContent);
   expect(titles[0]).toBe('Own 5 to midfield');
   expect(titles).not.toContain('Script (first 6–8)');
+  act(() => { window.dispatchEvent(new Event('afterprint')); });
 });

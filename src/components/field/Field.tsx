@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import type { DefPlayer, Id, Players, Pt } from '@/types';
 
 /**
- * Declarative field diagram (React port of `renderField` in src/ui/field.ts).
+ * Declarative field diagram (React port of the old imperative `renderField`).
  * The SVG is in yard units; a field y (downfield = +) is drawn at -y. Colours come from the theme tokens.
  */
 export interface FieldProps {

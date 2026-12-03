@@ -1,5 +1,8 @@
-import { useEffect, useId, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { ArrowDown, ArrowUp, Printer, Wand2 } from 'lucide-react';
+import { CallSheet, CallSheetPrint } from '@/components/print/CallSheetPrint';
+import { printView } from '@/components/print/printView';
+import { Band as BandView, WristbandPrint } from '@/components/print/WristbandPrint';
 import { useAppSession } from '@/components/SessionProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,14 +19,11 @@ import { categoryLabel } from '@/data/categories';
 import { t } from '@/i18n/en';
 import type { Session } from '@/state/session';
 import type { Playbook } from '@/types';
-import { printNodes } from '@/ui/print';
-import { renderBand, renderSheet } from '@/ui/wristband';
 
 /** Band layout and printed size. */
 interface BandSettings { columns: number; rows: number; colours: boolean; receivers: boolean; widthMm: number; heightMm: number }
 
 const DEFAULTS: BandSettings = { columns: 3, rows: 8, colours: false, receivers: false, widthMm: 130, heightMm: 70 };
-const PAGE_CSS = '@page { size: A4 portrait; margin: 10mm }';
 
 // Kept outside the component so the choices survive leaving and reopening the screen.
 const memory = { settings: { ...DEFAULTS }, order: [] as string[], hidden: new Set<string>() };
@@ -79,53 +79,11 @@ function NumberInput({ value, min, max, optional, onCommit, ...props }: {
   );
 }
 
-/** On-screen copy of a printed band, at its physical size. */
-function BandPreview({ band, settings }: { band: Band; settings: BandSettings }) {
-  const style = {
-    width: `${settings.widthMm}mm`, height: `${settings.heightMm}mm`,
-    '--rows': String(settings.rows), '--h': `${settings.heightMm}mm`,
-  } as CSSProperties;
-  return (
-    <section aria-label={`${t('wristband.band')} ${band.title}`} className="band shrink-0 text-black shadow-sm" style={style}>
-      <div className="band-title">{band.title}</div>
-      <div className="band-cols" style={{ gridTemplateColumns: `repeat(${band.columns.length}, minmax(0, 1fr))` }}>
-        {band.columns.map((c, i) => (
-          <div key={i} className="band-col">
-            {c.name && <div className={`band-colour ${c.name.toLowerCase()}`}>{c.name}</div>}
-            {c.cells.map((cell, j) => <div key={j} className="band-cell"><b>{cell.number}</b> {cell.text}</div>)}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 /** On-screen copy of the printed call sheet. */
 function SheetPreview({ sections }: { sections: SheetSection[] }) {
   return (
     <section aria-label={t('wristband.sheetPreview')} className="overflow-x-auto rounded-md border bg-white p-6 text-black shadow-sm">
-      <div className="sheet min-w-[36rem]">
-        {sections.map((s) => {
-          let lastGroup: string | undefined;
-          return (
-            <section key={s.id} aria-label={s.title} className="sheet-section">
-              <h3 className="font-semibold">{s.title}</h3>
-              <ul>
-                {s.items.flatMap((it, i) => {
-                  const rows = [];
-                  if (it.group && it.group !== lastGroup) {
-                    rows.push(<li key={`g${i}`} className="sheet-group">{it.group.toUpperCase()}</li>);
-                    lastGroup = it.group;
-                  }
-                  rows.push(<li key={i}>{`${it.number !== undefined ? it.number + '  ' : ''}${it.call}`}</li>);
-                  return rows;
-                })}
-                {Array.from({ length: Math.max(0, s.slots - s.items.length) }, (_, i) => <li key={`b${i}`} className="blank">{' '}</li>)}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
+      <CallSheet sections={sections} className="min-w-[36rem]" />
     </section>
   );
 }
@@ -209,9 +167,8 @@ function BandCard({ playbook }: { playbook: Playbook }) {
   const ids = { columns: useId(), rows: useId(), width: useId(), height: useId(), style: useId(), receivers: useId() };
   const bands = buildBands(playbook, settings);
   const overflow = bands[0]!.overflow;
-  const print = () => printNodes(
-    buildBands(playbook, settings).map((b) => renderBand(b, settings.widthMm, settings.heightMm, settings.rows)),
-    PAGE_CSS,
+  const print = () => printView(
+    <WristbandPrint bands={buildBands(playbook, settings)} widthMm={settings.widthMm} heightMm={settings.heightMm} rows={settings.rows} />,
   );
 
   return (
@@ -265,7 +222,9 @@ function BandCard({ playbook }: { playbook: Playbook }) {
             <span className="text-xs text-muted-foreground">{t('wristband.previewDescription')}</span>
           </div>
           <div className="flex flex-wrap gap-4 overflow-x-auto rounded-md border bg-muted/40 p-4">
-            {bands.map((b) => <BandPreview key={b.title} band={b} settings={settings} />)}
+            {bands.map((b) => (
+              <BandView key={b.title} band={b} widthMm={settings.widthMm} heightMm={settings.heightMm} rows={settings.rows} className="shadow-sm" />
+            ))}
           </div>
           {overflow > 0 && <p className="text-sm text-amber-700 dark:text-amber-300">{overflow} {t('band.overflow')}</p>}
         </div>
@@ -294,7 +253,7 @@ function CallSheetTab({ playbook }: { playbook: Playbook }) {
     memory.order = next;
     setOrderState(next);
   };
-  const print = () => printNodes([renderSheet(visible)], PAGE_CSS);
+  const print = () => printView(<CallSheetPrint sections={visible} />);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(16rem,22rem)_1fr] lg:items-start">

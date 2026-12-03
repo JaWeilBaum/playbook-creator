@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Field } from '@/components/field/Field';
+import { PlayCardPrint } from '@/components/print/PlayCardPrint';
+import { printView } from '@/components/print/printView';
 import { useAppSession, useSessionContext } from '@/components/SessionProvider';
 import { formationNames } from '@/core/formation';
 import { buildPaths } from '@/core/geometry';
@@ -18,7 +20,6 @@ import { playCall } from '@/core/play';
 import { CATEGORIES, categoryLabel } from '@/data/categories';
 import { t } from '@/i18n/en';
 import type { Play, Playbook } from '@/types';
-import { printPlayCards } from '@/ui/card';
 import { openPlay } from '@/state/designer';
 
 const ALL = 'all';
@@ -45,6 +46,7 @@ export function PlaybookScreen() {
     session.edit(fn);
     setStatus('');
   };
+  const printCards = (perPage: 1 | 2) => printView(<PlayCardPrint plays={plays} playbook={session.playbook} perPage={perPage} />);
   const actions: PlayActions = {
     open: (p) => { openPlay(p); location.hash = '#/designer'; },
     duplicate: (p) => apply((pb) => duplicatePlay(pb, p.id).playbook),
@@ -67,8 +69,8 @@ export function PlaybookScreen() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>{t('playbook.perPage')}</DropdownMenuLabel>
-              <DropdownMenuItem onSelect={() => printPlayCards(plays, session.playbook, 2)}>{t('playbook.print2')}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => printPlayCards(plays, session.playbook, 1)}>{t('playbook.print1')}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => printCards(2)}>{t('playbook.print2')}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => printCards(1)}>{t('playbook.print1')}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}

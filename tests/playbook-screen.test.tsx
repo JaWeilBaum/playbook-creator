@@ -39,7 +39,7 @@ const menu = async (user: User, cardName: string | RegExp, item: string) => {
 };
 
 beforeEach(() => { location.hash = ''; });
-afterEach(() => { document.getElementById('print-root')?.remove(); vi.restoreAllMocks(); });
+afterEach(() => { window.dispatchEvent(new Event('afterprint')); vi.restoreAllMocks(); });
 
 test('shows a heading and a card per play with its diagram, number, call and badges', () => {
   open();
@@ -130,7 +130,14 @@ test('open sends the play to the designer, from the card and from the menu', asy
 });
 
 test('prints the shown plays as cards, sorted by wristband number, 2 per A4 or 1 per A5', async () => {
-  const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+  const printed: { ids: string[]; page: string }[] = [];
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {
+    const root = document.getElementById('print-root')!;
+    printed.push({
+      ids: within(root).getAllByRole('article').map((c) => c.dataset.playId!),
+      page: root.querySelector('style')!.textContent!,
+    });
+  });
   const { user } = open([
     mk('p001', 'Deuce Right – Mesh', { wristband: 21, category: 'man' }),
     mk('p002', 'Trips Left – Flood', { wristband: 11, category: 'zone' }),
@@ -139,17 +146,17 @@ test('prints the shown plays as cards, sorted by wristband number, 2 per A4 or 1
   await user.click(screen.getByRole('button', { name: 'Print cards' }));
   await user.click(await screen.findByRole('menuitem', { name: '2 per A4 page' }));
   expect(print).toHaveBeenCalledTimes(1);
-  let root = document.getElementById('print-root')!;
-  expect([...root.querySelectorAll<HTMLElement>('.play-card')].map((c) => c.dataset.playId)).toEqual(['p002', 'p001', 'p003']);
-  expect(document.body.innerHTML).toContain('A4 portrait');
-  root.remove();
+  expect(printed[0]!.ids).toEqual(['p002', 'p001', 'p003']);
+  expect(printed[0]!.page).toContain('A4 portrait');
+  act(() => { window.dispatchEvent(new Event('afterprint')); });
+  expect(document.getElementById('print-root')).toBeNull();
 
   await pick(user, 'Category', 'Zone beaters');
   await user.click(screen.getByRole('button', { name: 'Print cards' }));
   await user.click(await screen.findByRole('menuitem', { name: '1 per A5 page' }));
-  root = document.getElementById('print-root')!;
-  expect([...root.querySelectorAll<HTMLElement>('.play-card')].map((c) => c.dataset.playId)).toEqual(['p002', 'p003']);
-  expect(document.body.innerHTML).toContain('A5 landscape');
+  expect(printed[1]!.ids).toEqual(['p002', 'p003']);
+  expect(printed[1]!.page).toContain('A5 landscape');
+  act(() => { window.dispatchEvent(new Event('afterprint')); });
   await user.click(screen.getByRole('button', { name: 'Clear filters' }));
 });
 

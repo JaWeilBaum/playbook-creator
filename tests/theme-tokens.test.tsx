@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { PLAYER_COLOURS } from '@/ui/field';
+import { emptyPlaybook } from '@/core/playbook';
 
 // Read from disk: vitest blanks CSS imports (even ?raw) unless CSS processing is on.
 const css = readFileSync(`${process.cwd()}/src/index.css`, 'utf8');
@@ -26,11 +26,12 @@ const SHADCN = ['--background', '--foreground', '--primary', '--primary-foregrou
 
 test('uses Tailwind v4 with a class-based dark variant', () => {
   expect(css).toContain('@import "tailwindcss"');
-  expect(css).toContain('@custom-variant dark (&:where(.dark, .dark *))');
+  expect(css).toContain('@custom-variant dark (&:where(.dark, .dark *):not(:where(.light, .light *)))');
 });
 
-test('light player colours match the field renderer', () => {
-  for (const p of PLAYERS) expect(light[`--player-${p}`]?.toLowerCase()).toBe(PLAYER_COLOURS[p.toUpperCase() as 'Q'].toLowerCase());
+test('light player colours match the default playbook colours', () => {
+  const colours = emptyPlaybook().settings.colours;
+  for (const p of PLAYERS) expect(light[`--player-${p}`]?.toLowerCase()).toBe(colours[p.toUpperCase() as 'Q'].toLowerCase());
 });
 
 test('every shadcn, field, defense and player token has a light and a dark value', () => {
