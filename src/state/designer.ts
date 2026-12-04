@@ -5,6 +5,7 @@ import { buildPaths } from '../core/geometry';
 import type { TextKey } from '../i18n/en';
 import { createPlay, flipPlay, nextPlayId, playCall, regenerate } from '../core/play';
 import { needsJetMotion } from '../core/runs';
+import { renamePlayFormation } from '../core/savedFormations';
 import type { Play, SavedFormation } from '../types';
 import type { Session } from './session';
 
@@ -116,6 +117,14 @@ export function redo(): void {
   if (!next) return;
   past.push(state.play);
   update({ play: { ...next, id: state.play.id } });
+}
+/** A saved formation was renamed: the play and its undo history use the new name. Not an undo step itself. */
+export function formationRenamed(from: string, to: string): void {
+  const re = (p: Play): Play => renamePlayFormation(p, from, to);
+  past = past.map(re);
+  future = future.map(re);
+  const play = re(state.play);
+  if (play !== state.play) update({ play });
 }
 export const setSpot = (spot: number): void => update({ spot });
 export const setBlitz = (blitz: Blitz): void => update({ blitz });

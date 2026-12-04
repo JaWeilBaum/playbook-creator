@@ -7,7 +7,7 @@ import { parseCall } from '@/core/call';
 import { createPlay, playCall } from '@/core/play';
 import { Session } from '@/state/session';
 import {
-  applyCall, beginEdit, changeCall, designer, endEdit, flip, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
+  applyCall, beginEdit, changeCall, designer, endEdit, flip, formationRenamed, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
   setPlay, setQDepth, setSpot, subscribe, undo, useDesigner,
 } from '@/state/designer';
 import { movePlayer } from '@/core/edit';
@@ -275,4 +275,29 @@ test('rejects a taken name', () => {
   expect(session.playbook.formations).toHaveLength(1);
   session.readOnly = true;
   expect(saveFormation(session, 'Other')).toEqual({ ok: false, error: 'designer.readOnly' });
+});
+
+test('formationRenamed points the designer play and its undo history at the new name', () => {
+  setSavedFormations([{ name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } }]);
+  applyCall('Empty Right – Mesh');
+  flip();
+  formationRenamed('Empty', 'Spread');
+  expect(designer().play.formation).toBe('Spread');
+  expect(designer().canUndo).toBe(true);
+  undo(); // back to the Right play: still the renamed formation
+  expect(designer().play.formation).toBe('Spread');
+  expect(designer().play.strength).toBe('R');
+  undo(); // the Deuce draft is untouched
+  expect(designer().play.formation).toBe('Deuce');
+  redo();
+  redo();
+  expect(designer().play.formation).toBe('Spread');
+  expect(designer().play.strength).toBe('L');
+});
+
+test('formationRenamed leaves a play on another formation as it is', () => {
+  const before = designer().play;
+  formationRenamed('Empty', 'Spread');
+  expect(designer().play).toBe(before);
+  expect(designer().canUndo).toBe(false);
 });
