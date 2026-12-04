@@ -32,10 +32,13 @@ function generate(p: Pick<Play, 'formation' | 'modifier' | 'strength' | 'qDepth'
 
 /** Problems with the play's prerequisites (e.g. a Toss outside the Gun). Never blocks: legality is the coach's call. */
 export function playWarnings(p: Play): string[] {
+  if (isDrawn(p)) return [];
   return generate(p).warnings;
 }
 
+/** The play's call. A drawn play has no call of its own: its name stands in. */
 export function playCall(p: Play): string {
+  if (isDrawn(p)) return p.name;
   const fields: Parameters<typeof formatCall>[0] = {
     tempo: p.tempo, formation: p.formation, modifier: p.modifier, strength: p.strength, motion: p.motion as CallFields['motion'],
     source: p.source.kind === 'concept' || p.source.kind === 'digits' || p.source.kind === 'run' ? p.source : { kind: 'concept', id: 'custom' },
@@ -65,8 +68,9 @@ export function createPlay(id: string, c: CallFields, qDepth?: number): Play {
   return play;
 }
 
-/** "Reset": rebuild assignments from the source and tags, dropping manual route edits. */
+/** "Reset": rebuild assignments from the source and tags, dropping manual route edits. A drawn play has nothing to rebuild. */
 export function regenerate(p: Play): Play {
+  if (isDrawn(p)) return p;
   const g = generate(p);
   const { alignment: _a, ...rest } = p;
   const out: Play = { ...rest, assignments: g.assignments, exchanges: g.exchanges };
@@ -77,7 +81,7 @@ export function regenerate(p: Play): Play {
 const neg = (n: number): number => (n === 0 ? 0 : -n);
 const other = <T extends 'R' | 'L'>(s: T): T => (s === 'R' ? 'L' : 'R') as T;
 
-/** Mirror the play: strength, launch side, manual points. Names follow the new call. */
+/** Mirror the play: strength, launch side, manual points, drawn motion. Names follow the new call (a drawn play keeps its name). */
 export function flipPlay(p: Play): Play {
   const out: Play = {
     ...p,
@@ -86,6 +90,7 @@ export function flipPlay(p: Play): Play {
     exchanges: p.exchanges.map((e) => ({ ...e, at: { x: neg(e.at.x), y: e.at.y } })),
   };
   if (p.alignment) out.alignment = Object.fromEntries(Object.entries(p.alignment).map(([id, q]) => [id, { x: neg(q.x), y: q.y }]));
+  if (p.motion?.path) out.motion = { ...p.motion, path: p.motion.path.map((q) => ({ x: neg(q.x), y: q.y })) };
   if (p.launchSide) out.launchSide = other(p.launchSide);
   if (p.read.escape) out.read = { ...p.read, escape: other(p.read.escape) };
   if (p.name === playCall(p)) out.name = playCall(out);

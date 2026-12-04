@@ -1,6 +1,6 @@
 import { END_ZONE } from './field';
 import { resolveFormation } from './formation';
-import { motionPath, type MotionResult, type MotionType } from './motion';
+import { MOTIONS, motionPath, type MotionResult, type MotionType } from './motion';
 import { isDrawn } from './play';
 import { buildRoutePoints } from './routes';
 import { isCarrierRoute, routeDef } from './runs';
@@ -34,10 +34,10 @@ export function buildPaths(
   // A drawn motion has no `side`: routes after it are custom, or fall back to the route's own side.
   let motion: (Omit<MotionResult, 'side'> & { side?: MotionResult['side'] }) | undefined;
   if (play.motion?.path) {
-    // Hand-drawn motion (type 'Custom' is not a preset). An empty path draws nothing.
+    // Hand-drawn motion (type 'Custom' is not a preset). An empty path draws nothing; so does a non-preset type with no path.
     const set = players[play.motion.player];
     if (play.motion.path.length) motion = { path: [set, ...play.motion.path], routeStart: play.motion.path.at(-1)! };
-  } else if (play.motion) motion = motionPath(play.motion.type as MotionType, players[play.motion.player], play.strength);
+  } else if (play.motion && (MOTIONS as readonly string[]).includes(play.motion.type)) motion = motionPath(play.motion.type as MotionType, players[play.motion.player], play.strength);
 
   const maxY = d + END_ZONE - 0.5;
   const routes: PlayGeometry['routes'] = {};

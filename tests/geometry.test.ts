@@ -141,6 +141,14 @@ describe('drawn plays', () => {
     expect(g.motion).toBeUndefined();
     expect(g.routes.Y!.points[0]).toEqual(at(4, -1));
   });
+  test('a non-preset motion type without a path draws no motion instead of crashing', () => {
+    const g = buildPaths(drawn({
+      motion: { type: 'Custom', player: 'Y' },
+      assignments: [{ player: 'Y', custom: [at(4, 5)] }],
+    }));
+    expect(g.motion).toBeUndefined();
+    expect(g.routes.Y!.points[0]).toEqual(at(4, -1));
+  });
   test('custom route uses assignment end and carrier', () => {
     const g = buildPaths(drawn({
       assignments: [

@@ -1,7 +1,7 @@
 import { END_ZONE } from './field';
 import { buildPaths } from './geometry';
 import { canonical } from './playbook';
-import { regenerate } from './play';
+import { isDrawn, regenerate } from './play';
 import { MAX_X, ROUTES } from './routes';
 import type { Id, Play, Pt } from '../types';
 
@@ -12,9 +12,9 @@ const round1 = (n: number): number => {
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
-/** A play is "custom" once anything was edited by hand: a route point, a depth, a flip, or a player's position. Reset clears it. */
+/** A play is "custom" once anything was edited by hand: a route point, a depth, a flip, or a player's position. Reset clears it. A drawn play is never "custom": it has nothing to reset to. */
 export const isCustom = (p: Play): boolean =>
-  (!!p.alignment && Object.keys(p.alignment).length > 0) || !same(p.assignments, regenerate(p).assignments);
+  !isDrawn(p) && ((!!p.alignment && Object.keys(p.alignment).length > 0) || !same(p.assignments, regenerate(p).assignments));
 
 const patch = (play: Play, player: Id, fn: (a: Play['assignments'][number]) => Play['assignments'][number]): Play => ({
   ...play,
@@ -37,9 +37,9 @@ export function toggleFlip(play: Play, player: Id): Play {
   return patch(play, player, ({ flip, ...rest }) => (flip ? rest : { ...rest, flip: true }));
 }
 
-/** Move a receiver's set position. On or behind the line, inside the field; the QB's depth has its own control. */
+/** Move a player's set position. On or behind the line, inside the field. In a generated play the QB's depth has its own control; in a drawn play the QB moves like anyone. */
 export function movePlayer(play: Play, player: Id, to: Pt): Play {
-  if (player === 'Q') return play;
+  if (player === 'Q' && !isDrawn(play)) return play;
   const at = { x: round1(Math.min(MAX_X, Math.max(-MAX_X, to.x))), y: round1(Math.min(0, Math.max(-8, to.y))) };
   return { ...play, alignment: { ...play.alignment, [player]: at } };
 }

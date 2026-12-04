@@ -3,7 +3,8 @@ import { parseCall, formatCall, type CallFields } from '../src/core/call';
 import { buildPaths } from '../src/core/geometry';
 import { applyHotRule } from '../src/core/hot';
 import { emptyPlaybook } from '../src/core/playbook';
-import { createPlay, flipPlay, nextPlayId, playCall, regenerate } from '../src/core/play';
+import { freezePlay } from '../src/core/draw';
+import { createPlay, flipPlay, nextPlayId, playCall, playWarnings, regenerate } from '../src/core/play';
 import type { Play } from '../src/types';
 
 const call = (text: string): CallFields => {
@@ -117,5 +118,43 @@ describe('run plays', () => {
     const { playWarnings } = await import('../src/core/play');
     expect(playWarnings(createPlay('p', call('Deuce Right – Toss')))).toEqual([expect.stringMatching(/Gun/)]);
     expect(playWarnings(createPlay('p', call('Gun Right – Toss')))).toEqual([]);
+  });
+});
+
+describe('drawn plays', () => {
+  const drawn = (text = 'Deuce Right – Jet') => freezePlay(createPlay('p001', call(text)));
+  const mirror = (q: { x: number; y: number }) => ({ x: q.x === 0 ? 0 : -q.x, y: q.y });
+
+  test('playCall is the play name', () => {
+    const p = { ...drawn(), name: 'My Trick Play' };
+    expect(playCall(p)).toBe('My Trick Play');
+  });
+  test('playWarnings is empty', () => {
+    // A Toss outside the Gun warns when generated; the drawn copy (any formation name) does not.
+    const p = drawn('Deuce Right – Toss');
+    expect(playWarnings(p)).toEqual([]);
+    expect(playWarnings({ ...p, formation: 'No Such Formation' })).toEqual([]);
+  });
+  test('regenerate returns the same object', () => {
+    const p = drawn();
+    expect(regenerate(p)).toBe(p);
+  });
+  test('flipping a drawn play mirrors alignment, custom points, motion path and exchanges', () => {
+    const p = { ...drawn(), exchanges: [{ type: 'handoff', from: 'Q', to: 'Y', at: { x: 2, y: -3 }, order: 1 }] as Play['exchanges'] };
+    const f = flipPlay(p);
+    expect(f.alignment).toEqual(Object.fromEntries(Object.entries(p.alignment!).map(([id, q]) => [id, mirror(q)])));
+    for (const a of p.assignments) {
+      const b = f.assignments.find((x) => x.player === a.player)!;
+      expect(b.custom).toEqual(a.custom?.map(mirror));
+    }
+    expect(p.motion!.path!.length).toBeGreaterThan(0);
+    expect(f.motion).toEqual({ ...p.motion, path: p.motion!.path!.map(mirror) });
+    expect(f.exchanges[0]!.at).toEqual({ x: -2, y: -3 });
+    expect(f.name).toBe(p.name);
+    expect(flipPlay(f)).toStrictEqual(p);
+  });
+  test('flipping a drawn play keeps a custom name', () => {
+    const p = { ...drawn(), name: 'Trick' };
+    expect(flipPlay(p).name).toBe('Trick');
   });
 });
