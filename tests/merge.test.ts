@@ -4,7 +4,7 @@ import { setSavedFormations, withSavedFormations } from '../src/core/formation';
 import { buildPaths } from '../src/core/geometry';
 import { mergePlaybooks } from '../src/core/merge';
 import { createPlay, playCall } from '../src/core/play';
-import { emptyPlaybook } from '../src/core/playbook';
+import { emptyPlaybook, validatePlaybook } from '../src/core/playbook';
 import { renameFormation } from '../src/core/savedFormations';
 import type { Play, Playbook, SavedFormation } from '../src/types';
 
@@ -124,6 +124,24 @@ describe('mergePlaybooks (saved formations by name, unknown fields)', () => {
     expect(r.merged.formations?.[0]?.players.X.x).toBe(-12);
   });
 
+  test('names that differ only in case are one formation: a conflict, and the merged file stays valid', () => {
+    const base = withF();
+    const r = mergePlaybooks(base, withF(fm('Spread', -12)), withF(fm('spread', -8)));
+    expect(names(r.merged)).toEqual(['spread']);
+    expect(r.conflicts).toHaveLength(1);
+    expect(r.conflicts[0]).toMatchObject({ kind: 'formation' });
+    expect(validatePlaybook(r.merged)).toBeNull();
+    const chosen = mergePlaybooks(base, withF(fm('Spread', -12)), withF(fm('spread', -8)), { [r.conflicts[0]!.key]: 'local' });
+    expect(chosen.conflicts).toEqual([]);
+    expect(names(chosen.merged)).toEqual(['Spread']);
+  });
+
+  test('a formation renamed only in case on one side takes that side', () => {
+    const r = mergePlaybooks(withF(fm('Spread')), withF(fm('SPREAD')), withF(fm('Spread')));
+    expect(r.conflicts).toEqual([]);
+    expect(names(r.merged)).toEqual(['SPREAD']);
+  });
+
   test('keeps unknown top-level keys from remote', () => {
     const remote = { ...emptyPlaybook(), future: { a: 1 } } as Playbook;
     const r = mergePlaybooks(emptyPlaybook(), emptyPlaybook(), remote);
@@ -199,6 +217,18 @@ describe('mergePlaybooks (repairs plays left on a missing formation)', () => {
     const out = r.merged.plays.find((p) => p.id === 'p001')!;
     expect(out.source).toEqual({ kind: 'custom' });
     expect(looks(out, [])).toEqual(looks(added, [empty, nub]));
+  });
+
+  test('a local play on "Empty" survives when remote keeps "EMPTY": it is frozen and the file stays valid', () => {
+    const upper: SavedFormation = { ...empty, name: 'EMPTY', players: { ...empty.players, X: { x: -8, y: 0 } } };
+    const play = mk('p001', 'Empty Right – Mesh', [empty]);
+    const before = looks(play, [empty]);
+    const r = mergePlaybooks(book([]), book([empty], play), book([upper]));
+    expect(r.merged.formations!.map((f) => f.name)).toEqual(['EMPTY']);
+    const merged = r.merged.plays[0]!;
+    expect(merged.source.kind).toBe('custom');
+    expect(looks(merged, [])).toEqual(before);
+    expect(validatePlaybook(r.merged)).toBeNull();
   });
 
   test('plays on built-in or still-present formations are left alone', () => {
