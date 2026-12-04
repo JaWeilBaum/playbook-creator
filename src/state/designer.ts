@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { parseCall, type CallFields } from '../core/call';
-import { allowedModifiers } from '../core/formation';
+import { allowedModifiers, formationQDepth } from '../core/formation';
 import { createPlay, flipPlay, nextPlayId, playCall, regenerate } from '../core/play';
 import { needsJetMotion } from '../core/runs';
 import type { Play } from '../types';
@@ -164,10 +164,11 @@ export const resetRoutes = (): void => setPlay(regenerate);
 /** Keep the drawing but treat it as a new, unsaved play. */
 export const newPlay = (): void => update({ play: { ...state.play, id: 'draft' } });
 
-/** Change the QB depth (4 yd is the default and is not stored). */
+/** Change the QB depth (the formation's own depth is the default and is not stored). */
 export function setQDepth(v: number): void {
-  const next = regenerate({ ...state.play, qDepth: v === 4 ? undefined : v });
-  if (v === 4) delete next.qDepth;
+  const isDefault = v === formationQDepth(state.play.formation);
+  const next = regenerate({ ...state.play, qDepth: isDefault ? undefined : v });
+  if (isDefault) delete next.qDepth;
   setPlay(next);
 }
 

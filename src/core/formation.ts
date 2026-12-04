@@ -1,5 +1,5 @@
 import raw from '../data/formations.json';
-import type { Id, Modifier, Players, Pt, Side } from '../types';
+import type { Id, Modifier, Players, Pt, SavedFormation, Side } from '../types';
 
 const FORMATIONS = raw as unknown as Record<string, Record<Id, [number, number]>>;
 const MODIFIERS: Record<string, Modifier[]> = {
@@ -11,13 +11,43 @@ const MODIFIERS: Record<string, Modifier[]> = {
 const IDS: Id[] = ['Q', 'C', 'X', 'Y', 'Z'];
 const neg = (n: number): number => (n === 0 ? 0 : -n); // avoids -0
 
-export function formationNames(): string[] {
-  return Object.keys(FORMATIONS);
-}
-
 /** Built-in formation names from the data file (never saved ones). */
 export function builtInFormationNames(): string[] {
   return Object.keys(FORMATIONS);
+}
+
+// The open playbook's saved formations (Right orientation). The session keeps this in step.
+let saved: SavedFormation[] = [];
+
+/** Register the open playbook's saved formations (undefined clears them). */
+export function setSavedFormations(list: SavedFormation[] | undefined): void {
+  saved = list ?? [];
+}
+
+/** Run `fn` with `list` as the saved formations, then put the previous ones back. */
+export function withSavedFormations<T>(list: SavedFormation[], fn: () => T): T {
+  const prev = saved;
+  saved = list;
+  try { return fn(); } finally { saved = prev; }
+}
+
+const savedFormation = (name: string): SavedFormation | undefined => saved.find((f) => f.name === name);
+
+export function isSavedFormation(name: string): boolean {
+  return savedFormation(name) !== undefined;
+}
+
+/** Built-ins first, then saved formations in file order. */
+export function formationNames(): string[] {
+  return [...builtInFormationNames(), ...saved.map((f) => f.name)];
+}
+
+const clampQDepth = (d: number): number => Math.min(5, Math.max(3, d));
+
+/** The default QB depth (yd behind the line): 4 for built-ins, the drawn depth (3..5) for a saved formation. */
+export function formationQDepth(name: string): number {
+  const f = savedFormation(name);
+  return f ? clampQDepth(-f.players.Q.y) : 4;
 }
 
 // Words a call can contain besides the formation name; a saved formation may not use them.
@@ -47,19 +77,20 @@ export function mirror(players: Players): Players {
 }
 
 /**
- * Positions for a formation. The data table is the Right orientation;
- * modifiers are applied there, then Left mirrors the result.
- * qDepth (yd behind the line) is clamped to 3..5.
+ * Positions for a formation (built-in or saved). Both are stored in the Right
+ * orientation; modifiers are applied there, then Left mirrors the result.
+ * qDepth (yd behind the line) defaults to formationQDepth(name) and is clamped to 3..5.
  */
-export function resolveFormation(name: string, strength: Side, modifier?: Modifier, qDepth = 4): Players {
+export function resolveFormation(name: string, strength: Side, modifier?: Modifier, qDepth?: number): Players {
   const def = FORMATIONS[name];
-  if (!def) throw new Error(`Unknown formation: ${name}`);
+  const own = def ? undefined : savedFormation(name);
+  if (!def && !own) throw new Error(`Unknown formation: ${name}`);
   if (modifier && !allowedModifiers(name).includes(modifier)) {
     throw new Error(`Modifier ${modifier} is not allowed on ${name}`);
   }
   const p = {} as Players;
-  for (const id of IDS) p[id] = { x: def[id][0], y: def[id][1] };
-  p.Q.y = -Math.min(5, Math.max(3, qDepth));
+  for (const id of IDS) p[id] = def ? { x: def[id][0], y: def[id][1] } : { ...own!.players[id] };
+  p.Q.y = -clampQDepth(qDepth ?? formationQDepth(name));
 
   if (modifier === 'Tight') {
     const id: Id = name === 'Deuce' ? 'Y' : 'X'; // Deuce: Y, Trips: X

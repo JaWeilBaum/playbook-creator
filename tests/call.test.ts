@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { formatCall, parseCall, spokenWords } from '../src/core/call';
+import { setSavedFormations } from '../src/core/formation';
 
 describe('parseCall', () => {
   test('Deuce Right – Mesh', () => {
@@ -85,5 +86,28 @@ describe('run calls', () => {
       expect(r.ok).toBe(true);
       if (r.ok) expect(formatCall(r.call)).toBe(text);
     }
+  });
+});
+
+describe('saved formations in calls', () => {
+  afterEach(() => setSavedFormations(undefined));
+  const empty = {
+    name: 'Empty',
+    players: { Q: { x: 0, y: -4 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } },
+  };
+
+  test('parses "Empty Right – Mesh" when Empty is saved', () => {
+    setSavedFormations([empty]);
+    expect(parseCall('Empty Right – Mesh')).toEqual({
+      ok: true,
+      call: { formation: 'Empty', strength: 'R', source: { kind: 'concept', id: 'mesh' }, tags: [] },
+    });
+  });
+
+  test('rejects "Empty Wide Right – Mesh"', () => {
+    setSavedFormations([empty]);
+    const r = parseCall('Empty Wide Right – Mesh');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/not allowed/i);
   });
 });

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { setSavedFormations } from '@/core/formation';
 import { parseCall } from '@/core/call';
 import { createPlay, playCall } from '@/core/play';
 import { Session } from '@/state/session';
 import {
   applyCall, beginEdit, changeCall, designer, endEdit, flip, newPlay, openPlay, redo, resetDesigner, resetRoutes, savePlay, setAdviceRow, setBlitz,
-  setPlay, setSpot, subscribe, undo, useDesigner,
+  setPlay, setQDepth, setSpot, subscribe, undo, useDesigner,
 } from '@/state/designer';
 import { movePlayer } from '@/core/edit';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
@@ -18,6 +19,7 @@ const mk = (id: string, text: string) => {
 };
 const newSession = () => new Session({ fetch: new FakeGithub().fetch, storage: memoryStorage() });
 
+afterEach(() => setSavedFormations(undefined));
 beforeEach(() => resetDesigner());
 
 test('starts with a draft Deuce Right – Mesh, ball at 25, no blitz, no advice row', () => {
@@ -219,4 +221,14 @@ test('openPlay ends an open edit', () => {
   undo();
   expect(designer().play.strength).toBe('R');
   expect(designer().canUndo).toBe(true);
+});
+
+test('setQDepth: the saved formation\'s Q depth is the default and is not stored', () => {
+  setSavedFormations([{ name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } }]);
+  applyCall('Empty Right – Mesh');
+  setQDepth(4);
+  expect(designer().play.qDepth).toBe(4);
+  setQDepth(3);
+  expect(designer().play.qDepth).toBeUndefined();
+  expect('qDepth' in designer().play).toBe(false);
 });

@@ -1,4 +1,5 @@
 import { mergePlaybooks, type Choice, type Conflict } from '../core/merge';
+import { setSavedFormations } from '../core/formation';
 import { emptyPlaybook, parsePlaybook, serializePlaybook } from '../core/playbook';
 import { ConflictError, createTag, listCommits, loadFile, saveFile, type CommitInfo, type Conn } from '../github/api';
 import type { Playbook } from '../types';
@@ -20,7 +21,7 @@ interface Deps { fetch: typeof fetch; storage: Storage }
  */
 export class Session {
   conn?: Conn;
-  playbook: Playbook = emptyPlaybook();
+  private _playbook!: Playbook;
   base: Playbook = emptyPlaybook();
   sha?: string;
   readOnly = false;
@@ -28,10 +29,18 @@ export class Session {
   private listeners = new Set<() => void>();
 
   constructor(private deps: Deps) {
+    this.playbook = emptyPlaybook();
     try {
       const saved = deps.storage.getItem(CONN_KEY);
       if (saved) this.conn = JSON.parse(saved) as Conn;
     } catch { /* ignore a corrupt entry */ }
+  }
+
+  /** The open playbook. Setting it also registers its saved formations with the formation module. */
+  get playbook(): Playbook { return this._playbook; }
+  private set playbook(pb: Playbook) {
+    this._playbook = pb;
+    setSavedFormations(pb.formations);
   }
 
   get dirty(): boolean {

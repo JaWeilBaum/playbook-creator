@@ -1,5 +1,10 @@
-import { describe, expect, test } from 'vitest';
-import { allowedModifiers, formationNameError, mirror, resolveFormation } from '../src/core/formation';
+import { afterEach, describe, expect, test } from 'vitest';
+import {
+  allowedModifiers, builtInFormationNames, formationNameError, formationNames, formationQDepth, isSavedFormation,
+  mirror, resolveFormation, setSavedFormations, withSavedFormations,
+} from '../src/core/formation';
+import { createPlay } from '../src/core/play';
+import type { SavedFormation } from '../src/types';
 
 describe('resolveFormation', () => {
   test('Deuce Right matches the table', () => {
@@ -90,5 +95,67 @@ describe('formationNameError', () => {
   test('checks run in order: empty, format, reserved, taken', () => {
     expect(formationNameError('deuce x', ['deuce x'])).toBe('format');
     expect(formationNameError('Deuce', ['Deuce'])).toBe('reserved');
+  });
+});
+
+const EMPTY: SavedFormation = {
+  name: 'Empty',
+  players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } },
+};
+const DEEP: SavedFormation = {
+  name: 'Deep',
+  players: { Q: { x: 0, y: -7 }, C: { x: 0, y: 0 }, X: { x: -10, y: 0 }, Y: { x: 3, y: -1 }, Z: { x: 10, y: 0 } },
+};
+
+describe('saved formations', () => {
+  afterEach(() => setSavedFormations(undefined));
+
+  test('resolveFormation finds a saved formation and mirrors it Left', () => {
+    setSavedFormations([EMPTY]);
+    expect(resolveFormation('Empty', 'R')).toEqual(EMPTY.players);
+    expect(resolveFormation('Empty', 'L')).toEqual({
+      Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: 12, y: 0 }, Y: { x: -6, y: 0 }, Z: { x: -12, y: 0 },
+    });
+    expect(() => resolveFormation('Empty', 'R', 'Wide')).toThrow();
+  });
+
+  test('formationNames lists saved after built-ins', () => {
+    setSavedFormations([EMPTY, DEEP]);
+    expect(formationNames()).toEqual([...builtInFormationNames(), 'Empty', 'Deep']);
+    expect(isSavedFormation('Empty')).toBe(true);
+    expect(isSavedFormation('Deuce')).toBe(false);
+    expect(allowedModifiers('Empty')).toEqual([]);
+    setSavedFormations(undefined);
+    expect(formationNames()).toEqual(builtInFormationNames());
+    expect(isSavedFormation('Empty')).toBe(false);
+    expect(() => resolveFormation('Empty', 'R')).toThrow();
+  });
+
+  test('saved Q depth is the default and qDepth overrides it', () => {
+    setSavedFormations([EMPTY, DEEP]);
+    expect(formationQDepth('Deuce')).toBe(4);
+    expect(formationQDepth('Empty')).toBe(3);
+    expect(formationQDepth('Deep')).toBe(5); // clamped to 3..5
+    expect(resolveFormation('Deep', 'R').Q.y).toBe(-5);
+    expect(resolveFormation('Empty', 'R', undefined, 4.5).Q.y).toBe(-4.5);
+    expect(resolveFormation('Deuce', 'R').Q.y).toBe(-4);
+  });
+
+  test('createPlay keeps a Q depth that differs from the saved default and drops one that matches', () => {
+    setSavedFormations([EMPTY]);
+    const call = { formation: 'Empty', strength: 'R' as const, source: { kind: 'concept' as const, id: 'mesh' }, tags: [] };
+    expect(createPlay('p', call, 4).qDepth).toBe(4);
+    expect(createPlay('p', call, 3).qDepth).toBeUndefined();
+  });
+
+  test('withSavedFormations swaps the registry and restores it afterwards', () => {
+    setSavedFormations([EMPTY]);
+    const inside = withSavedFormations([DEEP], () => formationNames());
+    expect(inside).toContain('Deep');
+    expect(inside).not.toContain('Empty');
+    expect(formationNames()).toContain('Empty');
+    expect(() => withSavedFormations([DEEP], () => { throw new Error('x'); })).toThrow('x');
+    expect(formationNames()).toContain('Empty');
+    expect(formationNames()).not.toContain('Deep');
   });
 });

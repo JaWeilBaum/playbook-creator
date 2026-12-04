@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react';
 import { CONCEPTS } from '@/core/concept';
-import { allowedModifiers, formationNames } from '@/core/formation';
+import { allowedModifiers, formationNames, formationQDepth } from '@/core/formation';
 import { MOTIONS } from '@/core/motion';
 import { playWarnings } from '@/core/play';
 import { ROUTES } from '@/core/routes';
@@ -45,7 +45,7 @@ export function SetupPanel() {
           />
         </div>
         <Labelled label={t('designer.qDepth')}>
-          {(id) => <NumberInput id={id} min={3} max={5} step={0.5} value={play.qDepth ?? 4} onCommit={(v) => setQDepth(v!)} />}
+          {(id) => <NumberInput id={id} min={3} max={5} step={0.5} value={play.qDepth ?? formationQDepth(play.formation)} onCommit={(v) => setQDepth(v!)} />}
         </Labelled>
       </section>
 
