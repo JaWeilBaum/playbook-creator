@@ -319,6 +319,12 @@ export function Field(props: FieldProps) {
       {defense?.swap && <Defenders defenders={defense.swap} offense={players} ghost />}
       {defense && <Defenders defenders={defense.players} offense={players} ghost={false} />}
 
+      {/* Draggable exchange markers sit above the field hit area, routes and defenders, but below players and handles,
+          so a player or route point under a marker still gets the press (handoffs sit on Q or the carrier). */}
+      {geometry && canMoveExchanges && geometry.exchanges.map((e) => (
+        <ExchangeMarker key={e.order} exchange={e} handlers={pressHandlers({ exchange: e.order }, true)} />
+      ))}
+
       {IDS.map((id) => {
         const p = players[id];
         return (
@@ -349,11 +355,6 @@ export function Field(props: FieldProps) {
           />
         );
       }))}
-
-      {/* Draggable exchange markers sit above the players and the field hit area. */}
-      {geometry && canMoveExchanges && geometry.exchanges.map((e) => (
-        <ExchangeMarker key={e.order} exchange={e} handlers={pressHandlers({ exchange: e.order }, true)} />
-      ))}
 
       {/* Motion handles: like route handles, with a dashed outline. Path index 0 is the set position. */}
       {geometry?.motion && canMoveMotion && geometry.motion.path.map((q, i) => i === 0 ? null : (

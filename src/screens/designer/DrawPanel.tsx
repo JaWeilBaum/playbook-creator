@@ -78,12 +78,12 @@ function ExchangesPanel() {
                 <span className="mr-auto text-sm font-medium">{e.order}.</span>
                 <Button type="button" variant="ghost" size="icon" className="size-8" disabled={i === 0}
                   aria-label={tn('designer.draw.exchange.up', e.order)} title={tn('designer.draw.exchange.up', e.order)}
-                  onClick={() => setPlay((p) => moveExchangeOrder(p, e.order, e.order - 1))}>
+                  onClick={() => setPlay((p) => moveExchangeOrder(p, e.order, i))}>
                   <ArrowUp />
                 </Button>
                 <Button type="button" variant="ghost" size="icon" className="size-8" disabled={i === list.length - 1}
                   aria-label={tn('designer.draw.exchange.down', e.order)} title={tn('designer.draw.exchange.down', e.order)}
-                  onClick={() => setPlay((p) => moveExchangeOrder(p, e.order, e.order + 1))}>
+                  onClick={() => setPlay((p) => moveExchangeOrder(p, e.order, i + 2))}>
                   <ArrowDown />
                 </Button>
                 <Button type="button" variant="ghost" size="icon" className="size-8"

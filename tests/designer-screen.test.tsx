@@ -905,3 +905,17 @@ test('the Exchanges panel reorders and deletes; deleting renumbers', async () =>
   await user.click(screen.getByRole('button', { name: 'Undo' }));
   expect(designer().play.exchanges).toHaveLength(3);
 });
+
+test('Exchange tool: a tap on a player under a marker selects the player and adds nothing', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  const q = designer().play.alignment!.Q!;
+  act(() => setPlay((p) => ({ ...p, exchanges: [{ type: 'handoff', from: 'Q', to: null, at: { ...q }, order: 1 }] })));
+  await exchangeTool(user);
+  identityCtm();
+  // The marker comes before Q in the SVG, so Q is drawn on top and gets the press.
+  expect(marker(1).compareDocumentPosition(playerCircle('Q')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  tapAt(playerCircle('Q'), q.x, -q.y);
+  expect(designer().selected).toEqual({ player: 'Q' });
+  expect(designer().play.exchanges).toHaveLength(1);
+});

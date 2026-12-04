@@ -576,3 +576,19 @@ describe('<Field> exchange markers', () => {
     expect(onExchangeMove).toHaveBeenCalledWith(1, { x: 1, y: -3 });
   });
 });
+
+describe('<Field> exchange markers under players and route handles', () => {
+  // jsdom has no hit testing: the later sibling is drawn on top and wins the press, so check document order.
+  const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const onQ: PlayGeometry = { ...geometry, exchanges: [{ type: 'handoff', from: 'Q', to: 'C', at: { x: 0, y: -5 }, order: 1 }] };
+
+  test('draggable markers sit above the field hit area but below players and route handles', () => {
+    const { container } = render(
+      <Field players={players} d={25} geometry={onQ} onExchangeMove={() => {}} onFieldTap={() => {}} onPointMove={() => {}} onPlayerTap={() => {}} />,
+    );
+    const m = container.querySelector('[data-exchange="1"]')!;
+    expect(before(container.querySelector('[data-field-hit]')!, m)).toBe(true);
+    for (const id of ids) expect(before(m, container.querySelector(`g[data-player="${id}"]`)!)).toBe(true);
+    for (const h of container.querySelectorAll('.handle, .motion-handle')) expect(before(m, h)).toBe(true);
+  });
+});
