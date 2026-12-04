@@ -50,6 +50,7 @@ function update(patch: Partial<DesignerState>): void {
 function clearHistory(): void {
   past = [];
   future = [];
+  inEdit = false;
   editRecorded = false;
 }
 
@@ -81,7 +82,6 @@ export function useDesigner(): DesignerState {
 /** Back to the starting draft (tests). */
 export function resetDesigner(): void {
   clearHistory();
-  inEdit = false;
   state = initial();
   for (const fn of listeners) fn();
 }
@@ -102,12 +102,14 @@ export function endEdit(): void {
 
 /** Step back one change. The play keeps its current id, so undo after saving still edits the saved play. */
 export function undo(): void {
+  if (inEdit) return; // mid-drag: the open step would be lost
   const prev = past.pop();
   if (!prev) return;
   future.push(state.play);
   update({ play: { ...prev, id: state.play.id } });
 }
 export function redo(): void {
+  if (inEdit) return;
   const next = future.pop();
   if (!next) return;
   past.push(state.play);

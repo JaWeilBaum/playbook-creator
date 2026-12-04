@@ -195,3 +195,28 @@ test('history is capped at 100', () => {
   expect(designer()).toBe(before);
   expect(designer().play.strength).toBe('L'); // 101 flips from R; the oldest step was dropped
 });
+
+test('undo and redo do nothing while an edit is open', () => {
+  flip();
+  undo();
+  beginEdit();
+  setPlay((p) => movePlayer(p, 'Z', { x: 8, y: -1 }));
+  const mid = designer();
+  undo();
+  expect(designer()).toBe(mid);
+  redo();
+  expect(designer()).toBe(mid);
+  endEdit();
+  undo();
+  expect(designer().play.alignment).toBeUndefined();
+});
+
+test('openPlay ends an open edit', () => {
+  beginEdit();
+  openPlay(mk('p007', 'Trips Left – Flood'));
+  flip();
+  flip();
+  undo();
+  expect(designer().play.strength).toBe('R');
+  expect(designer().canUndo).toBe(true);
+});

@@ -179,6 +179,28 @@ describe('<Field> dragging', () => {
     expect(onPointMove).not.toHaveBeenCalled();
   });
 
+  test('calls onDragStart once on pointer down and onDragEnd on pointer up', () => {
+    const onDragStart = vi.fn();
+    const onDragEnd = vi.fn();
+    const { container } = render(
+      <Field players={players} d={25} geometry={geometry} onPointMove={() => {}} onDragStart={onDragStart} onDragEnd={onDragEnd} />,
+    );
+    identityCtm(container.querySelector('svg')!);
+    const handle = container.querySelector('.handle[data-player="X"][data-index="1"]')!;
+    fireEvent.pointerDown(handle, { pointerId: 4, clientX: -10, clientY: -10 });
+    expect(onDragStart).toHaveBeenCalledTimes(1);
+    fireEvent.pointerMove(handle, { pointerId: 4, clientX: -9, clientY: -11 });
+    fireEvent.pointerMove(handle, { pointerId: 4, clientX: -8, clientY: -12 });
+    expect(onDragStart).toHaveBeenCalledTimes(1);
+    expect(onDragEnd).not.toHaveBeenCalled();
+    fireEvent.pointerUp(handle, { pointerId: 4 });
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(handle, { pointerId: 5 });
+    fireEvent.pointerCancel(handle, { pointerId: 5 });
+    expect(onDragStart).toHaveBeenCalledTimes(2);
+    expect(onDragEnd).toHaveBeenCalledTimes(2);
+  });
+
   test('moving over a handle without pressing does nothing', () => {
     const onPointMove = vi.fn();
     const { container } = render(<Field players={players} d={25} geometry={geometry} onPointMove={onPointMove} />);

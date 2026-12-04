@@ -73,6 +73,8 @@ export const en = {
   'designer.blitz.both': 'Both',
   'designer.flip': 'Flip',
   'designer.reset': 'Reset routes',
+  'designer.undo': 'Undo',
+  'designer.redo': 'Redo',
   'designer.save': 'Save play to playbook',
   'designer.new': 'New play',
   'designer.custom': 'Custom (edited by hand)',

@@ -25,6 +25,10 @@ export interface FieldProps {
   onPointMove?: (player: Id, index: number, to: Pt) => void;
   /** Called while a player circle (C, X, Y, Z; not Q) is dragged; `to` is in field yards. */
   onPlayerMove?: (player: Id, to: Pt) => void;
+  /** Called when a drag of any handle starts (pointer down). */
+  onDragStart?: () => void;
+  /** Called when that drag ends (pointer up or cancel). */
+  onDragEnd?: () => void;
   /** No handles and no dragging (thumbnails, print, read-only playbooks). */
   readOnly?: boolean;
   /** Classes for the <svg>, e.g. size (`w-full max-w-xl`, `h-24`). */
@@ -121,6 +125,7 @@ export function Field(props: FieldProps) {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = { player, index, pointerId: e.pointerId };
+      props.onDragStart?.();
     },
     onPointerMove: (e: ReactPointerEvent<SVGElement>) => {
       const cur = drag.current;
@@ -139,6 +144,7 @@ export function Field(props: FieldProps) {
     if (drag.current?.pointerId !== e.pointerId) return;
     drag.current = null;
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    props.onDragEnd?.();
   };
 
   return (
