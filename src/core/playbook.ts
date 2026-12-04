@@ -1,10 +1,10 @@
 import type { Playbook } from '../types';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export function emptyPlaybook(): Playbook {
   return {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     settings: {
       teamName: '',
       routeDepths: {},
@@ -19,12 +19,12 @@ export function emptyPlaybook(): Playbook {
 
 // Fixed key order for stable diffs (spec §11). Keys not listed sort alphabetically after these.
 const KEY_ORDER = [
-  'schemaVersion', 'settings', 'plays', 'defense', 'log',
+  'schemaVersion', 'settings', 'plays', 'formations', 'defense', 'log',
   'teamName', 'routeDepths', 'hotAt', 'colours',
   'id', 'wristband', 'name', 'tempo', 'cadence', 'formation', 'modifier', 'strength', 'motion', 'source',
   'tags', 'assignments', 'exchanges', 'launch', 'launchSide', 'read', 'category', 'situations', 'beats',
   'weakVs', 'killPairId', 'counterId', 'coachingPoints',
-  'kind', 'type', 'player', 'routeId', 'depth', 'custom', 'note', 'from', 'to', 'at', 'order', 'x', 'y', 'z',
+  'kind', 'type', 'player', 'routeId', 'depth', 'custom', 'end', 'carrier', 'path', 'note', 'from', 'to', 'at', 'order', 'x', 'y', 'z',
   'preSnap', 'progression', 'hot', 'escape',
   'rush', 'coverage', 'players', 'label', 'job', 'manTarget', 'zone',
   'playId', 'down', 'distance', 'result', 'yards',
@@ -101,10 +101,11 @@ export function parsePlaybook(text: string): ParseResult {
   if (isObj(data) && typeof data.schemaVersion === 'number' && data.schemaVersion > SCHEMA_VERSION) {
     return { ok: false, readOnly: true, error: 'This playbook was written by a newer version of the app.' };
   }
-  if (!isObj(data) || data.schemaVersion !== SCHEMA_VERSION) {
+  if (!isObj(data) || (data.schemaVersion !== 1 && data.schemaVersion !== SCHEMA_VERSION)) {
     return { ok: false, readOnly: true, error: 'Unknown or missing schemaVersion.' };
   }
   const err = validatePlaybook(data);
   if (err) return { ok: false, readOnly: true, error: err };
-  return { ok: true, playbook: data as unknown as Playbook };
+  // Version 1 files need no change beyond the version number.
+  return { ok: true, playbook: { ...data, schemaVersion: SCHEMA_VERSION } as unknown as Playbook };
 }

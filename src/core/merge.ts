@@ -1,5 +1,5 @@
 import type { Playbook } from './../types';
-import { canonical } from './playbook';
+import { canonical, SCHEMA_VERSION } from './playbook';
 
 export type Choice = 'local' | 'remote';
 export interface Conflict {
@@ -49,7 +49,7 @@ export function mergePlaybooks(base: Playbook, local: Playbook, remote: Playbook
   }
 
   const merged: Playbook = {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     settings: pick('settings', 'settings', base.settings, local.settings, remote.settings)!,
     plays,
     defense: pick('defense', 'defense', base.defense, local.defense, remote.defense)!,
