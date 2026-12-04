@@ -56,6 +56,8 @@ let editRecorded = false;
 
 function update(patch: Partial<DesignerState>): void {
   state = { ...state, ...patch, canUndo: past.length > 0, canRedo: future.length > 0 };
+  // A drawn play has no blitz preview (and no toggle to turn it off): every route to one (delete, undo, redo…) clears it.
+  if (state.blitz !== 'off' && isDrawn(state.play)) state.blitz = 'off';
   for (const fn of listeners) fn();
 }
 
@@ -211,7 +213,6 @@ export const newPlay = (): void => update({ play: { ...state.play, id: 'draft' }
 export function enterDraw(): void {
   if (isDrawn(state.play)) return;
   commit(freezePlay(state.play, state.spot));
-  update({ blitz: 'off' });
 }
 
 /**

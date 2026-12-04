@@ -135,7 +135,7 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
     return buildPaths(shown, spot);
   }, [play, spot, blitz]);
   const view = fieldView(spot);
-  const editable = blitz === 'off'; // dragging only edits the real play, never the blitz preview
+  const editable = drawn || blitz === 'off'; // dragging only edits the real play, never the blitz preview; a drawn play has none
   const tool: Tool = drawn ? chosen : 'move'; // tools only apply to drawn plays
   const move = editable && tool === 'move';
   const route = editable && tool === 'route';
