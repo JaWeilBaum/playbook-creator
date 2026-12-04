@@ -81,6 +81,7 @@ export const en = {
   'designer.redo': 'Redo',
   'designer.save': 'Save play to playbook',
   'designer.new': 'New play',
+  'designer.drawnDefaultName': 'Drawn play',
   'designer.custom': 'Custom (edited by hand)',
   'designer.assignments': 'Assignments',
   'designer.read': 'QB pre-snap read',
