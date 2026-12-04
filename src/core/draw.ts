@@ -1,7 +1,8 @@
+import { clampRoutePoint } from './edit';
 import { buildPaths } from './geometry';
 import { isDrawn, playCall } from './play';
 import { isCarrierRoute } from './runs';
-import type { Assignment, Play } from '../types';
+import type { Assignment, Id, Play, Pt } from '../types';
 
 /**
  * Freeze a generated play (concept, digits, run) into a drawn play that looks the same:
@@ -31,4 +32,56 @@ export function freezePlay(play: Play, d = 25): Play {
   };
   if (g.motion) out.motion = { type: 'Custom', player: g.motion.player, path: g.motion.path.slice(1) };
   return out;
+}
+
+/** Just the player (and note): no route is drawn, and no routeId is left to regenerate one. */
+const bare = (a: Assignment): Assignment => (a.note === undefined ? { player: a.player } : { player: a.player, note: a.note });
+
+const withAssignment = (play: Play, player: Id, fn: (a: Assignment) => Assignment): Play => {
+  if (!play.assignments.some((a) => a.player === player)) return play;
+  return { ...play, assignments: play.assignments.map((a) => (a.player === player ? fn(a) : a)) };
+};
+
+/** The route's points after the start, as drawn now (custom points, or the generated route frozen). */
+const routePoints = (play: Play, player: Id, d: number): Pt[] => {
+  const a = play.assignments.find((x) => x.player === player);
+  return (a?.custom ?? buildPaths(play, d).routes[player]?.points.slice(1) ?? []).map((p) => ({ ...p }));
+};
+
+/** Add a point at the end of a player's route (clamped like `moveRoutePoint`). Creates the assignment if missing. */
+export function appendRoutePoint(play: Play, player: Id, to: Pt, d = 25): Play {
+  const pt = clampRoutePoint(to, d);
+  if (!play.assignments.some((a) => a.player === player)) {
+    return { ...play, assignments: [...play.assignments, { player, custom: [pt], end: 'arrow' }] };
+  }
+  const custom = [...routePoints(play, player, d), pt];
+  return withAssignment(play, player, (a) => ({ ...a, custom }));
+}
+
+/** Remove one route point. `index` counts from 1 (0 is the start). Removing the last point leaves no route. */
+export function removeRoutePoint(play: Play, player: Id, index: number, d = 25): Play {
+  const points = routePoints(play, player, d);
+  if (!Number.isInteger(index) || index < 1 || index > points.length) return play;
+  const custom = points.filter((_, i) => i !== index - 1);
+  return withAssignment(play, player, (a) => (custom.length ? { ...a, custom } : bare(a)));
+}
+
+/** Erase a player's route: just the player (and note) is left. */
+export function clearRoute(play: Play, player: Id): Play {
+  return withAssignment(play, player, bare);
+}
+
+/** Arrow or stop at the end of the route. */
+export function setRouteEnd(play: Play, player: Id, end: 'arrow' | 'stop'): Play {
+  return withAssignment(play, player, (a) => ({ ...a, end }));
+}
+
+/**
+ * Mark the route as the ball carrier's (drawn zig-zag), or not. Off removes the key,
+ * unless the routeId is a run route that would turn it back on: then `carrier: false` is kept.
+ */
+export function setCarrier(play: Play, player: Id, on: boolean): Play {
+  return withAssignment(play, player, ({ carrier: _c, ...rest }) =>
+    on ? { ...rest, carrier: true } : isCarrierRoute(rest.routeId) ? { ...rest, carrier: false } : rest,
+  );
 }
