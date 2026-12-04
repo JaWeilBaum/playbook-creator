@@ -401,3 +401,26 @@ test('saveFormation on a drawn play keeps the drawing and only labels the format
   undo();
   expect(designer().play).toEqual(before);
 });
+
+test('leaveDraw falls back to Deuce without the old modifier', () => {
+  setSavedFormations([{ name: 'Nub', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } }]);
+  expect(applyCall('Trips Tight Right – Mesh')).toEqual({ ok: true });
+  enterDraw();
+  setPlay((p) => ({ ...p, formation: 'Nub' })); // a label for a saved formation, modifier still Tight
+  setSavedFormations(undefined);
+  leaveDraw({ kind: 'concept', id: 'mesh' });
+  expect(designer().play.formation).toBe('Deuce');
+  expect(designer().play.modifier).toBeUndefined();
+  expect(playCall(designer().play)).toBe('Deuce Right – Mesh');
+});
+
+test('saveFormation on a drawn play clears the modifier', () => {
+  const session = newSession();
+  expect(applyCall('Trips Tight Right – Mesh')).toEqual({ ok: true });
+  enterDraw();
+  expect(designer().play.modifier).toBe('Tight');
+  expect(saveFormation(session, 'Nub')).toEqual({ ok: true });
+  expect(designer().play.formation).toBe('Nub');
+  expect(designer().play.modifier).toBeUndefined();
+  expect('modifier' in designer().play).toBe(false);
+});

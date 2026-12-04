@@ -187,12 +187,13 @@ export function enterDraw(): void {
 }
 
 /**
- * Back from a drawing to a generated play with `source`. The formation stays if it still exists, else Deuce;
+ * Back from a drawing to a generated play with `source`. The formation stays if it still exists, else plain Deuce (no modifier);
  * a drawn motion cannot be regenerated, so it is dropped. One undo step.
  */
 export function leaveDraw(source: CallFields['source']): void {
-  const formation = formationNames().includes(state.play.formation) ? state.play.formation : 'Deuce';
-  changeCall({ source, formation, motion: undefined }, true);
+  const known = formationNames().includes(state.play.formation);
+  // A missing formation falls back to plain Deuce: the old modifier belonged to the old formation.
+  changeCall(known ? { source, motion: undefined } : { source, formation: 'Deuce', modifier: undefined, motion: undefined }, true);
 }
 
 /** Rename the play (the name of a drawn play). One undo step. */
@@ -232,7 +233,11 @@ export function saveFormation(session: Session, name: string): { ok: true } | { 
   const formation: SavedFormation = { name, players: current.strength === 'L' ? mirror(drawn) : drawn };
   session.edit((pb) => ({ ...pb, formations: [...(pb.formations ?? []), formation] }));
   // A drawn play keeps its drawing: the formation is only its label.
-  if (isDrawn(current)) { commit({ ...current, formation: name }); return { ok: true }; }
+  if (isDrawn(current)) {
+    const { modifier: _m, ...label } = current;
+    commit({ ...label, formation: name });
+    return { ok: true };
+  }
   const { qDepth: _drawnDepth, ...rest } = current; // the new formation carries the depth as its default
   commit(rebuilt(rest, { formation: name, modifier: undefined }, false));
   return { ok: true };
