@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { allowedModifiers, mirror, resolveFormation } from '../src/core/formation';
+import { allowedModifiers, formationNameError, mirror, resolveFormation } from '../src/core/formation';
 
 describe('resolveFormation', () => {
   test('Deuce Right matches the table', () => {
@@ -62,5 +62,33 @@ describe('allowedModifiers', () => {
     expect(allowedModifiers('Trips')).toEqual(['Tight', 'Wide']);
     expect(allowedModifiers('Stack')).toEqual(['Wide']);
     expect(allowedModifiers('Bunch')).toEqual([]);
+  });
+});
+
+describe('formationNameError', () => {
+  test('accepts a new letter-first alphanumeric name', () => {
+    expect(formationNameError('Empty', [])).toBeNull();
+    expect(formationNameError('Spread2', ['Other'])).toBeNull();
+  });
+  test('empty or whitespace-only is empty', () => {
+    expect(formationNameError('', [])).toBe('empty');
+    expect(formationNameError('   ', [])).toBe('empty');
+  });
+  test('spaces, leading digits and symbols are format errors', () => {
+    expect(formationNameError('empty wide', [])).toBe('format');
+    expect(formationNameError('2x2', [])).toBe('format');
+    expect(formationNameError('Go-Go', [])).toBe('format');
+  });
+  test('built-in names and call words are reserved, case-insensitive', () => {
+    for (const n of ['wide', 'deuce', 'go', 'TRIPS', 'Gun', 'Tight', 'Right', 'left', 'R', 'l', 'Normal', 'freeze']) {
+      expect(formationNameError(n, [])).toBe('reserved');
+    }
+  });
+  test('a saved name is taken, case-insensitive', () => {
+    expect(formationNameError('Empty', ['empty'])).toBe('taken');
+  });
+  test('checks run in order: empty, format, reserved, taken', () => {
+    expect(formationNameError('deuce x', ['deuce x'])).toBe('format');
+    expect(formationNameError('Deuce', ['Deuce'])).toBe('reserved');
   });
 });

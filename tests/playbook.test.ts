@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { canonical, emptyPlaybook, parsePlaybook, serializePlaybook } from '../src/core/playbook';
-import type { Play, Playbook } from '../src/types';
+import type { Play, Playbook, SavedFormation } from '../src/types';
 
 const play = (id: string, over: Partial<Play> = {}): Play => ({
   id, name: `Play ${id}`, formation: 'Deuce', strength: 'R', source: { kind: 'custom' },
@@ -98,5 +98,53 @@ describe('parsePlaybook', () => {
       expect(r.readOnly).toBe(true);
       expect(r.error).toMatch(/newer/i);
     }
+  });
+});
+
+describe('saved formations in the file', () => {
+  const players = {
+    Q: { x: 0, y: -4 }, C: { x: 0, y: 0 }, X: { x: -11, y: 0 }, Y: { x: 5, y: 0 }, Z: { x: 11, y: 0 },
+  };
+  const saved = (name: string): SavedFormation => ({ name, players });
+  const concept = { kind: 'concept', conceptId: 'x' } as unknown as Play['source'];
+  const parse = (over: Partial<Playbook>) => parsePlaybook(JSON.stringify({ ...emptyPlaybook(), ...over }));
+  const errorOf = (over: Partial<Playbook>): string | null => {
+    const r = parse(over);
+    return r.ok ? null : r.error;
+  };
+
+  test('accepts valid saved formations and plays that use them', () => {
+    expect(errorOf({
+      formations: [saved('Empty'), saved('Spread')],
+      plays: [play('a', { formation: 'Empty', source: concept }), play('b', { source: concept })],
+    })).toBeNull();
+  });
+  test('rejects formations that is not a list', () => {
+    expect(errorOf({ formations: {} as unknown as SavedFormation[] })).not.toBeNull();
+  });
+  test('rejects a formation with a missing or non-numeric player', () => {
+    const { Z: _z, ...four } = players;
+    expect(errorOf({ formations: [{ name: 'Empty', players: four } as unknown as SavedFormation] })).not.toBeNull();
+    const bad = { ...players, Y: { x: '5', y: 0 } } as unknown as SavedFormation['players'];
+    expect(errorOf({ formations: [{ name: 'Empty', players: bad }] })).not.toBeNull();
+  });
+  test('rejects a formation with a bad or reserved name', () => {
+    expect(errorOf({ formations: [saved('empty wide')] })).not.toBeNull();
+    expect(errorOf({ formations: [saved('Deuce')] })).not.toBeNull();
+    expect(errorOf({ formations: [{ players } as unknown as SavedFormation] })).not.toBeNull();
+  });
+  test('rejects duplicate formation names, case-insensitive', () => {
+    expect(errorOf({ formations: [saved('Empty'), saved('EMPTY')] })).not.toBeNull();
+  });
+  test('rejects a concept play on an unknown formation', () => {
+    expect(errorOf({ plays: [play('a', { formation: 'Empty', source: concept })] }))
+      .toBe('Play a uses an unknown formation: Empty');
+  });
+  test('treats a play with a missing source as not drawn', () => {
+    const p = { ...play('a', { formation: 'Empty' }), source: undefined } as unknown as Play;
+    expect(errorOf({ plays: [p] })).toBe('Play a uses an unknown formation: Empty');
+  });
+  test('accepts a drawn play on an unknown formation', () => {
+    expect(errorOf({ plays: [play('a', { formation: 'Empty', source: { kind: 'custom' } })] })).toBeNull();
   });
 });

@@ -15,6 +15,27 @@ export function formationNames(): string[] {
   return Object.keys(FORMATIONS);
 }
 
+/** Built-in formation names from the data file (never saved ones). */
+export function builtInFormationNames(): string[] {
+  return Object.keys(FORMATIONS);
+}
+
+// Words a call can contain besides the formation name; a saved formation may not use them.
+const CALL_WORDS = ['Tight', 'Wide', 'Right', 'Left', 'R', 'L', 'Go', 'Normal', 'Freeze'];
+const NAME_FORMAT = /^[A-Za-z][A-Za-z0-9]*$/;
+
+export type FormationNameError = 'empty' | 'format' | 'reserved' | 'taken';
+
+/** Why `name` can't be used for a saved formation, or null. `taken` holds the other saved names. All checks ignore case. */
+export function formationNameError(name: string, taken: string[]): FormationNameError | null {
+  if (name.trim() === '') return 'empty';
+  if (!NAME_FORMAT.test(name)) return 'format';
+  const lower = name.toLowerCase();
+  if ([...builtInFormationNames(), ...CALL_WORDS].some((w) => w.toLowerCase() === lower)) return 'reserved';
+  if (taken.some((t) => t.toLowerCase() === lower)) return 'taken';
+  return null;
+}
+
 export function allowedModifiers(name: string): Modifier[] {
   return MODIFIERS[name] ?? [];
 }
