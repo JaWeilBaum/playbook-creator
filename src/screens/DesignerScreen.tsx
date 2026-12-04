@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { isCustom, movePlayer, moveRoutePoint } from '@/core/edit';
 import { fieldView } from '@/core/fieldDraw';
 import { buildPaths } from '@/core/geometry';
+import { isDrawn } from '@/core/play';
 import { applyHotRule } from '@/core/hot';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { t, type TextKey } from '@/i18n/en';
@@ -17,6 +18,7 @@ import {
   beginEdit, endEdit, flip, newPlay, redo, resetRoutes, savePlay, setBlitz, setPlay, setSpot, undo, useDesigner, type Blitz,
 } from '@/state/designer';
 import { CallBox } from './designer/CallBox';
+import { NameBox } from './designer/NameBox';
 import { NumberInput } from './designer/controls';
 import { DetailsPanel } from './designer/DetailsPanel';
 import { SetupPanel } from './designer/SetupPanel';
@@ -95,8 +97,8 @@ function PanelSheet({ side, title, description, icon, children }: { side: 'left'
   );
 }
 
-/** The field with the current play (or its blitz preview); drag players and route points to edit. */
-function Stage({ custom }: { custom: boolean }) {
+/** The field with the current play (or its blitz preview); drag players and route points to edit. A drawn play can move its QB too. */
+function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
   const { play, spot, blitz } = useDesigner();
   const geometry = useMemo(() => {
     const shown = blitz === 'off' ? play : { ...play, assignments: applyHotRule(play, blitz) };
@@ -113,11 +115,11 @@ function Stage({ custom }: { custom: boolean }) {
             players={geometry.players} d={spot} geometry={geometry} progression={play.read.progression}
             onPointMove={editable ? (player, index, to) => setPlay((p) => moveRoutePoint(p, player, index, to, spot)) : undefined}
             onPlayerMove={editable ? (player, to) => setPlay((p) => movePlayer(p, player, to)) : undefined}
-            onDragStart={beginEdit} onDragEnd={endEdit}
+            onDragStart={beginEdit} onDragEnd={endEdit} lockQ={!drawn}
             className="h-auto w-full rounded-lg border shadow-sm"
           />
-          {custom && (
-            <Badge variant="outline" className="absolute top-2 left-2 bg-background/90 shadow-sm backdrop-blur">{t('designer.custom')}</Badge>
+          {(custom || drawn) && (
+            <Badge variant="outline" className="absolute top-2 left-2 bg-background/90 shadow-sm backdrop-blur">{t(drawn ? 'designer.drawn' : 'designer.custom')}</Badge>
           )}
         </div>
       </div>
@@ -131,6 +133,7 @@ export function DesignerScreen() {
   const session = useSessionContext();
   const { play, canUndo, canRedo } = useDesigner();
   const wide = useMediaQuery(WIDE);
+  const drawn = isDrawn(play);
   useUndoShortcuts();
 
   const save = () => {
@@ -149,7 +152,7 @@ export function DesignerScreen() {
 
       <div className="@container flex min-w-0 flex-1 flex-col">
         <div className="flex items-start gap-2 px-3 pt-3">
-          <CallBox />
+          {drawn ? <NameBox /> : <CallBox />}
           <Button type="button" onClick={save} className="h-10" aria-label={t('designer.save')} title={t('designer.save')}>
             <Save /><span className="hidden @2xl:inline">{t('designer.save')}</span>
           </Button>
@@ -166,16 +169,18 @@ export function DesignerScreen() {
           <Button type="button" variant="outline" size="sm" onClick={flip} aria-label={t('designer.flip')} title={t('designer.flip')}>
             <FlipHorizontal2 /><span className="hidden @xl:inline">{t('designer.flip')}</span>
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={resetRoutes} aria-label={t('designer.reset')} title={t('designer.reset')}>
-            <RotateCcw /><span className="hidden @xl:inline">{t('designer.reset')}</span>
-          </Button>
+          {!drawn && (
+            <Button type="button" variant="outline" size="sm" onClick={resetRoutes} aria-label={t('designer.reset')} title={t('designer.reset')}>
+              <RotateCcw /><span className="hidden @xl:inline">{t('designer.reset')}</span>
+            </Button>
+          )}
           <Button type="button" variant="outline" size="sm" onClick={undo} disabled={!canUndo} aria-label={t('designer.undo')} title={t('designer.undo')}>
             <Undo2 />
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={redo} disabled={!canRedo} aria-label={t('designer.redo')} title={t('designer.redo')}>
             <Redo2 />
           </Button>
-          <BlitzToggle />
+          {!drawn && <BlitzToggle />}
           <BallSpot />
           {!wide && (
             <div className="ml-auto">
@@ -185,7 +190,7 @@ export function DesignerScreen() {
             </div>
           )}
         </div>
-        <Stage custom={isCustom(play)} />
+        <Stage custom={isCustom(play)} drawn={drawn} />
       </div>
 
       {wide && (
