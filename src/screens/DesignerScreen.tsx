@@ -24,6 +24,7 @@ import { CallBox } from './designer/CallBox';
 import { NameBox } from './designer/NameBox';
 import { NumberInput } from './designer/controls';
 import { DetailsPanel } from './designer/DetailsPanel';
+import { DrawPanel, useDeletePointShortcut } from './designer/DrawPanel';
 import { SetupPanel } from './designer/SetupPanel';
 
 const BLITZ: Blitz[] = ['off', 'L', 'R', 'both'];
@@ -177,6 +178,7 @@ export function DesignerScreen() {
   const wide = useMediaQuery(WIDE);
   const drawn = isDrawn(play);
   useUndoShortcuts();
+  useDeletePointShortcut(drawn);
 
   const save = () => {
     const r = savePlay(session);
@@ -227,6 +229,7 @@ export function DesignerScreen() {
           {!wide && (
             <div className="ml-auto">
               <PanelSheet side="right" title={t('designer.details')} description={t('designer.detailsDescription')} icon={<PanelRight />}>
+                {drawn && <DrawPanel />}
                 <DetailsPanel />
               </PanelSheet>
             </div>
@@ -237,6 +240,7 @@ export function DesignerScreen() {
 
       {wide && (
         <aside aria-label={t('designer.details')} className="w-72 shrink-0 overflow-y-auto border-l px-4 xl:w-80 2xl:w-96">
+          {drawn && <DrawPanel />}
           <DetailsPanel />
         </aside>
       )}

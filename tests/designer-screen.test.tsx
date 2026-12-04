@@ -8,7 +8,7 @@ import { DesignerScreen } from '@/screens/DesignerScreen';
 import { parseCall } from '@/core/call';
 import { createPlay } from '@/core/play';
 import { emptyPlaybook, serializePlaybook } from '@/core/playbook';
-import { designer, openPlay, resetDesigner } from '@/state/designer';
+import { designer, openPlay, resetDesigner, select as selectPart } from '@/state/designer';
 import { Session } from '@/state/session';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
 
@@ -645,4 +645,88 @@ test('Motion and Exchange tools show a neutral hint', async () => {
     expect(screen.queryByText('Drag a player or the circles on a route to change them.')).toBeNull();
     expect(screen.getByText('Choose Move to drag players or Route to draw routes.')).toBeInTheDocument();
   }
+});
+
+const zRoute = () => designer().play.assignments.find((a) => a.player === 'Z')!;
+const drawPanel = () => screen.getByRole('region', { name: 'Selected player' });
+
+test('the selected-player panel shows a hint until a player is selected', async () => {
+  const { user } = open();
+  expect(screen.queryByRole('region', { name: 'Selected player' })).toBeNull(); // only for drawn plays
+  await pick(user, 'Play type', 'Draw');
+  expect(drawPanel()).toHaveTextContent('Tap a player or a route point to edit its route.');
+  act(() => selectPart({ player: 'Z' }));
+  expect(drawPanel()).toHaveTextContent('Z');
+  expect(within(drawPanel()).getByRole('button', { name: 'Delete point' })).toBeDisabled();
+});
+
+test('T-bar sets the route end', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  act(() => selectPart({ player: 'Z' }));
+  const ends = within(drawPanel()).getByRole('radiogroup', { name: 'Route end' });
+  expect(within(ends).getByRole('radio', { name: 'Arrow' })).toHaveAttribute('aria-checked', 'true');
+  await user.click(within(ends).getByRole('radio', { name: 'T-bar' }));
+  expect(zRoute().end).toBe('stop');
+  expect(within(ends).getByRole('radio', { name: 'T-bar' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('Ball carrier marks the route as the carrier', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  act(() => selectPart({ player: 'Z' }));
+  await user.click(within(drawPanel()).getByRole('checkbox', { name: 'Ball carrier' }));
+  expect(zRoute().carrier).toBe(true);
+  await user.click(within(drawPanel()).getByRole('checkbox', { name: 'Ball carrier' }));
+  expect(zRoute().carrier).toBeUndefined();
+});
+
+test('Delete point removes the selected handle', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  const before = zRoute().custom!;
+  act(() => selectPart({ player: 'Z', index: 1 }));
+  await user.click(within(drawPanel()).getByRole('button', { name: 'Delete point' }));
+  expect(zRoute().custom).toEqual(before.slice(1));
+  expect(designer().selected).toEqual({ player: 'Z' });
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(zRoute().custom).toEqual(before);
+});
+
+test('Delete and Backspace delete the selected handle, but not while typing', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  const before = zRoute().custom!;
+  act(() => selectPart({ player: 'Z', index: 1 }));
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), { key: 'Backspace' });
+  expect(zRoute().custom).toEqual(before);
+  fireEvent.keyDown(window, { key: 'Delete' });
+  expect(zRoute().custom).toEqual(before.slice(1));
+  expect(designer().selected).toEqual({ player: 'Z' });
+  fireEvent.keyDown(window, { key: 'Backspace' }); // no handle selected now
+  expect(zRoute().custom).toEqual(before.slice(1));
+  act(() => selectPart({ player: 'Z', index: 1 }));
+  fireEvent.keyDown(window, { key: 'Backspace' });
+  expect(zRoute().custom ?? []).toEqual(before.slice(2));
+});
+
+test('Remove last point drops the end of the route', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  const before = zRoute().custom!;
+  act(() => selectPart({ player: 'Z' }));
+  await user.click(within(drawPanel()).getByRole('button', { name: 'Remove last point' }));
+  expect(zRoute().custom).toEqual(before.slice(0, -1));
+});
+
+test('Clear route removes the route', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  act(() => selectPart({ player: 'Z', index: 1 }));
+  await user.click(within(drawPanel()).getByRole('button', { name: 'Clear route' }));
+  expect(zRoute()).toEqual({ player: 'Z' });
+  expect(designer().selected).toEqual({ player: 'Z' });
+  expect(svg().querySelector('path[data-route="Z"]')).toBeNull();
+  expect(within(drawPanel()).getByRole('button', { name: 'Clear route' })).toBeDisabled();
+  expect(within(drawPanel()).getByRole('button', { name: 'Remove last point' })).toBeDisabled();
 });
