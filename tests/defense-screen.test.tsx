@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test } from 'vitest';
 import { SessionProvider } from '@/components/SessionProvider';
+import { emptyPlaybook, serializePlaybook } from '@/core/playbook';
 import { DefenseScreen, resetDefenseScreen } from '@/screens/DefenseScreen';
 import { Session } from '@/state/session';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
@@ -181,4 +182,17 @@ test('the call being built survives leaving and coming back to the screen', asyn
   view.unmount();
   open();
   expect(callText()).toBe('Duo 3 Spy');
+});
+
+test('a saved formation picked as "Against" that disappears falls back to Deuce instead of crashing', async () => {
+  const session = new Session({ fetch: new FakeGithub().fetch, storage: memoryStorage() });
+  const players = { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } };
+  const r = session.importText(serializePlaybook({ ...emptyPlaybook(), formations: [{ name: 'Empty', players }] }));
+  if (!r.ok) throw new Error(r.error);
+  const { user } = open(session);
+  await pick(user, 'Against', 'Empty');
+  expect(screen.getByRole('combobox', { name: 'Against' })).toHaveTextContent('Empty');
+  act(() => { session.importText(serializePlaybook(emptyPlaybook())); });
+  expect(defenders()).toHaveLength(5);
+  expect(screen.getByRole('combobox', { name: 'Against' })).toHaveTextContent('Deuce');
 });

@@ -21,7 +21,7 @@ import { deleteFormation, playsUsingFormation, renameFormation } from '@/core/sa
 import type { Theme } from '@/hooks/useTheme';
 import { t, type TextKey } from '@/i18n/en';
 import { cn } from '@/lib/utils';
-import { formationDeleted, formationRenamed } from '@/state/designer';
+import { formationRenamed } from '@/state/designer';
 import type { SavedFormation } from '@/types';
 
 type Tone = 'success' | 'error' | 'info';
@@ -58,8 +58,9 @@ function RenameFormationDialog({ from }: { from: string }) {
     const err = formationNameError(to, taken);
     if (err) { setError(`formation.error.${err}`); return; }
     if (to !== from) {
-      session.edit((pb) => renameFormation(pb, from, to));
+      // The designer follows the new name first, so the session's "formation gone" repair leaves its draft alone.
       formationRenamed(from, to);
+      session.edit((pb) => renameFormation(pb, from, to));
     }
     setOpen(false);
     toast.success(t('formation.renamed'));
@@ -107,9 +108,8 @@ function DeleteFormationDialog({ name, onDeleted }: { name: string; onDeleted: (
   const count = using.length === 1 ? t('formation.deleteUsedOne') : t('formation.deleteUsedOther').replace('{n}', String(using.length));
 
   const confirm = () => {
-    const before = session.playbook.formations ?? [];
+    // The session's playbook change also freezes a designer draft on this formation (see `formationsReplaced`).
     session.edit((pb) => deleteFormation(pb, name));
-    formationDeleted(name, before);
     toast.success(t('formation.deleted'));
     onDeleted();
   };

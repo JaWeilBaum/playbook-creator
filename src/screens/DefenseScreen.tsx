@@ -65,7 +65,9 @@ export function DefenseScreen() {
   });
   const apply = (c: Pick<CallState, 'rush' | 'coverage' | 'tags'>) => update({ rush: c.rush, coverage: c.coverage, tags: [...c.tags] });
 
-  const players = resolveFormation(state.formation, state.strength);
+  // A saved formation picked earlier may have been deleted (or dropped by a load): fall back to Deuce.
+  const formation = formationNames().includes(state.formation) ? state.formation : 'Deuce';
+  const players = resolveFormation(formation, state.strength);
   const result = buildDefense(state.rush, state.coverage, state.tags, { players, press: state.press });
   const key = callKey(state);
 
@@ -96,7 +98,7 @@ export function DefenseScreen() {
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
-        <Builder state={state} update={update} onSave={save} status={status} />
+        <Builder state={formation === state.formation ? state : { ...state, formation }} update={update} onSave={save} status={status} />
 
         <Card role="region" aria-label={t('defense.diagram')} className="min-w-0">
           <CardHeader className="flex flex-wrap items-center justify-between gap-3">
@@ -113,7 +115,7 @@ export function DefenseScreen() {
               ? <Field
                   players={players} d={25} readOnly
                   defense={{ players: result.call.players, swap: result.swapTo }}
-                  label={`${key} – ${state.formation} ${t(`designer.strength.${state.strength}` as TextKey)}`}
+                  label={`${key} – ${formation} ${t(`designer.strength.${state.strength}` as TextKey)}`}
                   className="mx-auto block h-auto w-full max-w-[min(42rem,56vh)] rounded-lg border"
                 />
               : <p className="text-sm font-medium text-destructive">{result.error}</p>}

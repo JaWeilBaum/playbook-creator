@@ -9,7 +9,9 @@ import { useAppSession } from '@/components/SessionProvider';
 import { setDepth, toggleFlip } from '@/core/edit';
 import { exchangeText } from '@/core/fieldDraw';
 import { resolveFormation } from '@/core/formation';
+import { buildPaths } from '@/core/geometry';
 import { numberReceivers } from '@/core/numbering';
+import { isDrawn } from '@/core/play';
 import { routeDef } from '@/core/runs';
 import { CATEGORIES, SITUATIONS } from '@/data/categories';
 import { t } from '@/i18n/en';
@@ -24,7 +26,8 @@ const playerDot = (id: Id) => ({ backgroundColor: `var(--player-${id.toLowerCase
 
 function Assignments() {
   const { play } = useDesigner();
-  const players = resolveFormation(play.formation, play.strength, play.modifier, play.qDepth);
+  // A drawn play's alignment is the whole truth: its formation is only a label and may no longer exist.
+  const players = isDrawn(play) ? buildPaths(play).players : resolveFormation(play.formation, play.strength, play.modifier, play.qDepth);
   const labels = numberReceivers(players, play.strength) as Partial<Record<Id, string>>;
   const exchangesId = useId();
   return (
