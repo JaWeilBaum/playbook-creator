@@ -1,6 +1,11 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
+import { parseCall } from '../src/core/call';
+import { setSavedFormations, withSavedFormations } from '../src/core/formation';
+import { buildPaths } from '../src/core/geometry';
 import { mergePlaybooks } from '../src/core/merge';
+import { createPlay, playCall } from '../src/core/play';
 import { emptyPlaybook } from '../src/core/playbook';
+import { renameFormation } from '../src/core/savedFormations';
 import type { Play, Playbook, SavedFormation } from '../src/types';
 
 const play = (id: string, name = id): Play => ({
@@ -123,5 +128,85 @@ describe('mergePlaybooks (saved formations by name, unknown fields)', () => {
     const remote = { ...emptyPlaybook(), future: { a: 1 } } as Playbook;
     const r = mergePlaybooks(emptyPlaybook(), emptyPlaybook(), remote);
     expect((r.merged as unknown as Record<string, unknown>).future).toEqual({ a: 1 });
+  });
+});
+
+describe('mergePlaybooks (repairs plays left on a missing formation)', () => {
+  const empty: SavedFormation = { name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } };
+  const nub: SavedFormation = { name: 'Nub', players: { ...empty.players, X: { x: 9, y: -1 } } };
+  afterEach(() => setSavedFormations(undefined));
+
+  /** A generated play from a call, built with `list` registered. */
+  const mk = (id: string, text: string, list: SavedFormation[]): Play => withSavedFormations(list, () => {
+    const r = parseCall(text);
+    if (!r.ok) throw new Error(r.error);
+    const p = createPlay(id, r.call);
+    return { ...p, name: playCall(p) };
+  });
+  /** What the play draws with `list` registered. */
+  const looks = (p: Play, list: SavedFormation[]) => {
+    const g = withSavedFormations(list, () => buildPaths(p, 25));
+    return { players: g.players, routes: Object.fromEntries(Object.entries(g.routes).map(([k, r]) => [k, r && { points: r.points, end: r.end }])) };
+  };
+  const book = (formations: SavedFormation[], ...plays: Play[]): Playbook => ({ ...emptyPlaybook(), formations, plays });
+
+  test('local deletes Empty while remote adds a play on Empty → the play comes back as a drawn play', () => {
+    const base = book([empty, nub]);
+    const local = book([nub]);
+    const added = mk('p001', 'Empty Right – Mesh', [empty, nub]);
+    const remote = book([empty, nub], added);
+    const r = mergePlaybooks(base, local, remote);
+    expect(r.conflicts).toEqual([]);
+    expect(r.merged.formations!.map((f) => f.name)).toEqual(['Nub']);
+    const out = r.merged.plays.find((p) => p.id === 'p001')!;
+    expect(out.source).toEqual({ kind: 'custom' });
+    expect(looks(out, [])).toEqual(looks(added, [empty, nub]));
+  });
+
+  test('a remote play resolves against remote\'s definition of the formation', () => {
+    const remoteEmpty: SavedFormation = { name: 'Empty', players: { ...empty.players, X: { x: -5, y: 0 } } };
+    const base = book([empty]);
+    const local = book([]);
+    // Remote changed Empty and added a play on it; local deleted Empty -> conflict, resolved to local (deleted).
+    const added = mk('p001', 'Empty Right – Mesh', [remoteEmpty]);
+    const remote = book([remoteEmpty], added);
+    const r = mergePlaybooks(base, local, remote, { 'formation:Empty': 'local' });
+    expect(r.conflicts).toEqual([]);
+    expect(r.merged.formations ?? []).toEqual([]);
+    const out = r.merged.plays.find((p) => p.id === 'p001')!;
+    expect(out.source).toEqual({ kind: 'custom' });
+    expect(looks(out, [])).toEqual(looks(added, [remoteEmpty]));
+  });
+
+  test('repairs also while conflicts are still open', () => {
+    const base = book([empty], mk('p009', 'Deuce Right – Mesh', []));
+    const local = book([], { ...base.plays[0]!, coachingPoints: 'L' });
+    const added = mk('p001', 'Empty Right – Mesh', [empty]);
+    const remote = book([empty], { ...base.plays[0]!, coachingPoints: 'R' }, added);
+    const r = mergePlaybooks(base, local, remote);
+    expect(r.conflicts.map((c) => c.key)).toEqual(['p009']);
+    expect(r.merged.plays.find((p) => p.id === 'p001')!.source).toEqual({ kind: 'custom' });
+  });
+
+  test('local renames Empty to Trips while remote adds a play on Empty → the play comes back as a drawn play that looks like Empty', () => {
+    const base = book([empty, nub]);
+    const local = renameFormation(base, 'Empty', 'Trips');
+    const added = mk('p001', 'Empty Right – Mesh', [empty, nub]);
+    const remote = book([empty, nub], added);
+    const r = mergePlaybooks(base, local, remote);
+    expect(r.conflicts).toEqual([]);
+    expect(r.merged.formations!.map((f) => f.name).sort()).toEqual(['Nub', 'Trips']);
+    const out = r.merged.plays.find((p) => p.id === 'p001')!;
+    expect(out.source).toEqual({ kind: 'custom' });
+    expect(looks(out, [])).toEqual(looks(added, [empty, nub]));
+  });
+
+  test('plays on built-in or still-present formations are left alone', () => {
+    const base = book([empty]);
+    const deuce = mk('p002', 'Deuce Right – Mesh', []);
+    const onEmpty = mk('p003', 'Empty Right – Mesh', [empty]);
+    const r = mergePlaybooks(base, book([empty], deuce), book([empty], onEmpty));
+    expect(r.merged.plays.find((p) => p.id === 'p002')).toEqual(deuce);
+    expect(r.merged.plays.find((p) => p.id === 'p003')).toEqual(onEmpty);
   });
 });

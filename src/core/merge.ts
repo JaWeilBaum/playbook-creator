@@ -1,5 +1,6 @@
 import type { Playbook, SavedFormation } from './../types';
 import { canonical, SCHEMA_VERSION } from './playbook';
+import { repairOrphans } from './savedFormations';
 
 export type Choice = 'local' | 'remote';
 export interface Conflict {
@@ -21,6 +22,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(canonical(a)) =
  * Three-way merge by play id. `base` is the version that was loaded, `local` the
  * edited copy, `remote` the file now on GitHub. Conflicts take the remote side
  * (or whichever side still has the play) until `choices` says otherwise.
+ * Plays left on a saved formation the merged playbook no longer has become drawn plays that look the same.
  */
 export function mergePlaybooks(base: Playbook, local: Playbook, remote: Playbook, choices: Record<string, Choice> = {}): MergeResult {
   const conflicts: Conflict[] = [];
@@ -69,5 +71,9 @@ export function mergePlaybooks(base: Playbook, local: Playbook, remote: Playbook
     log: pick('log', 'log', base.log, local.log, remote.log)!,
     ...(formations.length ? { formations } : {}),
   };
-  return { merged, conflicts, deletions };
+  // A play may now point at a saved formation the merge dropped (deleted or renamed on the other side).
+  // Freeze such plays so they keep their look; the side that added the play knows its definition best.
+  const known = new Map<string, SavedFormation>();
+  for (const f of [...rf.values(), ...lf.values(), ...bf.values()]) if (!known.has(f.name)) known.set(f.name, f);
+  return { merged: repairOrphans(merged, [...known.values()]), conflicts, deletions };
 }

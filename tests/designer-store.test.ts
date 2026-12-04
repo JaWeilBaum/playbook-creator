@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { resolveFormation, setSavedFormations } from '@/core/formation';
 import { buildPaths } from '@/core/geometry';
 import { parseCall } from '@/core/call';
 import { createPlay, isDrawn, playCall } from '@/core/play';
 import { freezePlay } from '@/core/draw';
+import { emptyPlaybook, serializePlaybook } from '@/core/playbook';
 import { Session } from '@/state/session';
+import type { Play } from '@/types';
 import {
-  applyCall, beginEdit, changeCall, designer, endEdit, enterDraw, flip, leaveDraw, formationRenamed, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
+  applyCall, beginEdit, changeCall, designer, endEdit, enterDraw, flip, leaveDraw, formationRenamed, formationsReplaced, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
   select, setName, setPlay, setQDepth, setSpot, setTool, subscribe, undo, useDesigner,
 } from '@/state/designer';
 import { movePlayer } from '@/core/edit';
@@ -301,6 +303,74 @@ test('formationRenamed leaves a play on another formation as it is', () => {
   formationRenamed('Empty', 'Spread');
   expect(designer().play).toBe(before);
   expect(designer().canUndo).toBe(false);
+});
+
+test('formationsReplaced freezes the designer play and its undo history on a formation that is gone, so they look the same', () => {
+  const list = [{ name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } }];
+  setSavedFormations(list);
+  applyCall('Empty Right – Mesh');
+  const right = designer().play;
+  flip();
+  const left = designer().play;
+  const looks = (p: Play) => buildPaths(p, 25).players;
+  const before = [looks(right), looks(left)];
+  formationsReplaced(list, []);
+  setSavedFormations(undefined); // the session drops it from the registry
+  expect(isDrawn(designer().play)).toBe(true);
+  expect(looks(designer().play)).toEqual(before[1]);
+  undo();
+  expect(isDrawn(designer().play)).toBe(true);
+  expect(looks(designer().play)).toEqual(before[0]);
+  undo(); // the Deuce draft is untouched
+  expect(designer().play.formation).toBe('Deuce');
+  expect(isDrawn(designer().play)).toBe(false);
+});
+
+test('formationsReplaced leaves a play on another formation as it is', () => {
+  const before = designer().play;
+  formationsReplaced([{ name: 'Empty', players: resolveFormation('Deuce', 'R') }], []);
+  expect(designer().play).toBe(before);
+  expect(designer().canUndo).toBe(false);
+});
+
+describe('the playbook is replaced without a saved formation the draft uses', () => {
+  const empty = { name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } };
+  const nub = { name: 'Nub', players: { ...empty.players, X: { x: 9, y: -1 } } };
+  const load = (session: Session, formations: typeof empty[]) => {
+    const r = session.importText(serializePlaybook({ ...emptyPlaybook(), formations }));
+    if (!r.ok) throw new Error(r.error);
+  };
+  const looks = (p: Play) => buildPaths(p, 25).players;
+
+  test('an import without the formation freezes the draft and its undo history, so they look the same', () => {
+    const session = newSession();
+    load(session, [empty, nub]);
+    applyCall('Empty Right – Mesh');
+    const right = looks(designer().play);
+    flip();
+    const left = looks(designer().play);
+    load(session, [nub]);
+    expect(isDrawn(designer().play)).toBe(true);
+    expect(looks(designer().play)).toEqual(left);
+    undo();
+    expect(isDrawn(designer().play)).toBe(true);
+    expect(looks(designer().play)).toEqual(right);
+    undo(); // the Deuce draft is untouched
+    expect(isDrawn(designer().play)).toBe(false);
+    redo();
+    redo();
+    expect(looks(designer().play)).toEqual(left);
+  });
+
+  test('a playbook that still has the formation leaves the draft alone', () => {
+    const session = newSession();
+    load(session, [empty, nub]);
+    applyCall('Empty Right – Mesh');
+    const before = designer().play;
+    load(session, [nub, empty]);
+    session.edit((pb) => ({ ...pb, formations: pb.formations!.filter((f) => f.name !== 'Nub') }));
+    expect(designer().play).toBe(before);
+  });
 });
 
 test('enterDraw freezes the play and turns the blitz preview off', () => {

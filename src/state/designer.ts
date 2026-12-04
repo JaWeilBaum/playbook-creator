@@ -1,14 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import { parseCall, type CallFields } from '../core/call';
 import { freezePlay } from '../core/draw';
-import { allowedModifiers, formationNameError, formationNames, formationQDepth, mirror } from '../core/formation';
+import { allowedModifiers, formationNameError, formationNames, formationQDepth, mirror, withSavedFormations } from '../core/formation';
 import { buildPaths } from '../core/geometry';
 import { t, type TextKey } from '../i18n/en';
 import { createPlay, flipPlay, isDrawn, nextPlayId, playCall, regenerate } from '../core/play';
 import { needsJetMotion } from '../core/runs';
 import { renamePlayFormation } from '../core/savedFormations';
 import type { Id, Play, SavedFormation } from '../types';
-import type { Session } from './session';
+import { onFormationsReplaced, type Session } from './session';
 
 /** Blitz preview on the designer field: which side(s) show the hot-rule routes. */
 export type Blitz = 'off' | 'L' | 'R' | 'both';
@@ -135,6 +135,24 @@ export function formationRenamed(from: string, to: string): void {
   const play = re(state.play);
   if (play !== state.play) update({ play });
 }
+/**
+ * The playbook's saved formations changed from `before` to `after`. Where the designer play or its undo history is a
+ * generated play on a formation that is gone, it becomes a drawn play that looks the same (resolved against `before`).
+ * The session calls this on every playbook change (delete, load, import, merge…); see `onFormationsReplaced`.
+ */
+export function formationsReplaced(before: SavedFormation[], after: SavedFormation[]): void {
+  const kept = new Set(after.map((f) => f.name));
+  const gone = new Set(before.map((f) => f.name).filter((n) => !kept.has(n)));
+  if (gone.size === 0) return;
+  withSavedFormations(before, () => {
+    const fr = (p: Play): Play => (!isDrawn(p) && gone.has(p.formation) ? freezePlay(p, state.spot) : p);
+    past = past.map(fr);
+    future = future.map(fr);
+    const play = fr(state.play);
+    if (play !== state.play) update({ play });
+  });
+}
+onFormationsReplaced(formationsReplaced);
 export const setSpot = (spot: number): void => update({ spot });
 export const setBlitz = (blitz: Blitz): void => update({ blitz });
 export const setAdviceRow = (adviceRow: string): void => update({ adviceRow });

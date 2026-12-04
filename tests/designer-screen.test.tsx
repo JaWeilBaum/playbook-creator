@@ -7,8 +7,9 @@ import { Toaster } from '@/components/ui/sonner';
 import { DesignerScreen } from '@/screens/DesignerScreen';
 import { parseCall } from '@/core/call';
 import { createPlay } from '@/core/play';
+import { freezePlay } from '@/core/draw';
 import { emptyPlaybook, serializePlaybook } from '@/core/playbook';
-import { designer, openPlay, resetDesigner, select as selectPart, setPlay } from '@/state/designer';
+import { applyCall, designer, openPlay, resetDesigner, select as selectPart, setPlay } from '@/state/designer';
 import { buildPaths } from '@/core/geometry';
 import { Session } from '@/state/session';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
@@ -918,4 +919,28 @@ test('Exchange tool: a tap on a player under a marker selects the player and add
   tapAt(playerCircle('Q'), q.x, -q.y);
   expect(designer().selected).toEqual({ player: 'Q' });
   expect(designer().play.exchanges).toHaveLength(1);
+});
+
+test('the designer still renders after a load drops the saved formation its draft uses', () => {
+  const session = new Session({ fetch: new FakeGithub().fetch, storage: memoryStorage() });
+  const empty = { name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } };
+  const r = session.importText(serializePlaybook({ ...emptyPlaybook(), formations: [empty] }));
+  if (!r.ok) throw new Error(r.error);
+  open(session);
+  act(() => { applyCall('Empty Right – Mesh'); });
+  const x = playerX('X');
+  act(() => { session.importText(serializePlaybook(emptyPlaybook())); });
+  expect(svg()).toBeInTheDocument();
+  expect(playerX('X')).toBe(x);
+  expect(designer().play.source).toEqual({ kind: 'custom' });
+});
+
+test('a drawn play whose formation label no longer exists opens without error', () => {
+  const r = parseCall('Deuce Right – Mesh');
+  if (!r.ok) throw new Error(r.error);
+  const drawn = { ...freezePlay(createPlay('p001', r.call), 25), formation: 'Gone' };
+  openPlay(drawn);
+  open();
+  expect(svg()).toBeInTheDocument();
+  expect(assignments()).toBeInTheDocument();
 });

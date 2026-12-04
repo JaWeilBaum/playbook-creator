@@ -328,3 +328,86 @@ test('a read-only playbook lists formations without Rename', () => {
   expect(within(formationsCard()).getByRole('img', { name: 'Empty' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Rename Empty' })).toBeNull();
 });
+
+test('deleting a used formation lists its plays and converts them', async () => {
+  const user = userEvent.setup();
+  resetDesigner();
+  const { s } = setup();
+  withFormations(s, 'Empty', 'Nub');
+  applyCall('Empty Right – Mesh');
+  show(s);
+  await user.click(button('Delete Empty'));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete formation Empty?' });
+  expect(dialog).toHaveTextContent('1 play uses this formation.');
+  expect(within(dialog).getByRole('listitem')).toHaveTextContent('Empty Right – Mesh');
+  expect(dialog).toHaveTextContent(/become drawn plays.*call, hot-rule preview and advice/);
+  await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(s.playbook.formations!.map((f) => f.name)).toEqual(['Nub']);
+  expect(s.playbook.plays[0]!.source).toEqual({ kind: 'custom' });
+  expect(s.playbook.plays[1]!.formation).toBe('Deuce');
+  expect(within(formationsCard()).queryByRole('img', { name: 'Empty' })).toBeNull();
+  // The designer's draft on Empty is frozen too, so it still draws.
+  expect(designer().play.source).toEqual({ kind: 'custom' });
+  resetDesigner();
+});
+
+test('the delete dialog counts several plays', async () => {
+  const user = userEvent.setup();
+  const { s } = setup();
+  const r = s.importText(serializePlaybook({
+    ...emptyPlaybook(),
+    formations: [{ name: 'Empty', players }],
+    plays: [
+      { ...play('a', 'Empty Right – Mesh'), formation: 'Empty', source: { kind: 'concept', id: 'mesh' } },
+      { ...play('b', 'Empty Left – Mesh'), formation: 'Empty', strength: 'L', source: { kind: 'concept', id: 'mesh' } },
+    ],
+  }));
+  if (!r.ok) throw new Error(r.error);
+  show(s);
+  await user.click(button('Delete Empty'));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete formation Empty?' });
+  expect(dialog).toHaveTextContent('2 plays use this formation.');
+  expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Empty Right – Mesh', 'Empty Left – Mesh']);
+});
+
+test('deleting an unused formation asks a simple confirm', async () => {
+  const user = userEvent.setup();
+  const { s } = setup();
+  withFormations(s, 'Empty', 'Nub');
+  show(s);
+  const before = s.playbook.plays;
+  await user.click(button('Delete Nub'));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete formation Nub?' });
+  expect(dialog).toHaveTextContent('No plays use this formation.');
+  expect(within(dialog).queryByRole('list')).toBeNull();
+  await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(s.playbook.formations!.map((f) => f.name)).toEqual(['Empty']);
+  expect(s.playbook.plays).toEqual(before);
+  // The button is gone with its row: focus moves to the Formations card title, not the page body.
+  await waitFor(() => expect(screen.getByText('Formations', { selector: '[data-slot="card-title"]' })).toHaveFocus());
+});
+
+test('cancelling a delete changes nothing and returns focus to the button', async () => {
+  const user = userEvent.setup();
+  const { s } = setup();
+  withFormations(s, 'Empty', 'Nub');
+  show(s);
+  const before = s.playbook;
+  const trigger = button('Delete Empty');
+  await user.click(trigger);
+  const dialog = await screen.findByRole('dialog', { name: 'Delete formation Empty?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(s.playbook).toBe(before);
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+test('a read-only playbook has no Delete', () => {
+  const { s } = setup();
+  withFormations(s, 'Empty');
+  s.readOnly = true;
+  show(s);
+  expect(screen.queryByRole('button', { name: 'Delete Empty' })).toBeNull();
+});

@@ -2,7 +2,7 @@ import { mergePlaybooks, type Choice, type Conflict } from '../core/merge';
 import { setSavedFormations } from '../core/formation';
 import { emptyPlaybook, parsePlaybook, serializePlaybook } from '../core/playbook';
 import { ConflictError, createTag, listCommits, loadFile, saveFile, type CommitInfo, type Conn } from '../github/api';
-import type { Playbook } from '../types';
+import type { Playbook, SavedFormation } from '../types';
 
 export const FILE_PATH = 'playbook.json';
 const DRAFT_KEY = 'playbook.draft';
@@ -14,6 +14,17 @@ export type SaveOutcome =
   | { status: 'needs-resolution'; conflicts: Conflict[]; deletions: string[] };
 
 interface Deps { fetch: typeof fetch; storage: Storage }
+
+type FormationsListener = (before: SavedFormation[], after: SavedFormation[]) => void;
+const formationsListeners = new Set<FormationsListener>();
+/**
+ * Called whenever a Session's playbook is replaced (edit, load, import, draft, merge, restore), with the saved formations
+ * before and after. The designer store uses it to keep its draft drawable. Returns an unsubscribe function.
+ */
+export function onFormationsReplaced(fn: FormationsListener): () => void {
+  formationsListeners.add(fn);
+  return () => formationsListeners.delete(fn);
+}
 
 /**
  * The open playbook plus its link to GitHub. `base` is the last version known
@@ -39,8 +50,11 @@ export class Session {
   /** The open playbook. Setting it also registers its saved formations with the formation module. */
   get playbook(): Playbook { return this._playbook; }
   private set playbook(pb: Playbook) {
+    const before = this._playbook?.formations ?? [];
     this._playbook = pb;
     setSavedFormations(pb.formations);
+    const after = pb.formations ?? [];
+    if (before !== after) formationsListeners.forEach((fn) => fn(before, after));
   }
 
   get dirty(): boolean {
