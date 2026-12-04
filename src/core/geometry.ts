@@ -1,5 +1,7 @@
+import { END_ZONE } from './field';
 import { resolveFormation } from './formation';
-import { motionPath, type MotionResult, type MotionType } from './motion';
+import { MOTIONS, motionPath, type MotionResult, type MotionType } from './motion';
+import { isDrawn } from './play';
 import { buildRoutePoints } from './routes';
 import { isCarrierRoute, routeDef } from './runs';
 import type { Exchange, Id, Play, Players, Pt } from '../types';
@@ -20,21 +22,33 @@ export interface PlayGeometry {
 
 /** Everything the diagram needs for a play. `d` = yards from the ball to the attacked goal line. */
 export function buildPaths(
-  play: Pick<Play, 'formation' | 'modifier' | 'strength' | 'motion' | 'assignments' | 'qDepth'> & { exchanges?: Exchange[]; alignment?: Play['alignment'] },
+  play: Pick<Play, 'formation' | 'modifier' | 'strength' | 'motion' | 'assignments' | 'qDepth'> & {
+    exchanges?: Exchange[]; alignment?: Play['alignment']; source?: Play['source'];
+  },
   d = 25,
 ): PlayGeometry {
-  const players = { ...resolveFormation(play.formation, play.strength, play.modifier, play.qDepth) };
+  const drawn = play.source !== undefined && isDrawn({ source: play.source });
+  // A drawn play's alignment is the whole truth: its formation name is not resolved, so a dangling name never throws.
+  const players = drawn ? blankPlayers() : { ...resolveFormation(play.formation, play.strength, play.modifier, play.qDepth) };
   for (const [id, at] of Object.entries(play.alignment ?? {})) players[id as Id] = { ...at };
-  let motion: MotionResult | undefined;
-  if (play.motion) motion = motionPath(play.motion.type as MotionType, players[play.motion.player], play.strength);
+  // A drawn motion has no `side`: routes after it are custom, or fall back to the route's own side.
+  let motion: (Omit<MotionResult, 'side'> & { side?: MotionResult['side'] }) | undefined;
+  if (play.motion?.path) {
+    // Hand-drawn motion (type 'Custom' is not a preset). An empty path draws nothing; so does a non-preset type with no path.
+    const set = players[play.motion.player];
+    if (play.motion.path.length) motion = { path: [set, ...play.motion.path], routeStart: play.motion.path.at(-1)! };
+  } else if (play.motion && (MOTIONS as readonly string[]).includes(play.motion.type)) motion = motionPath(play.motion.type as MotionType, players[play.motion.player], play.strength);
 
+  const maxY = d + END_ZONE - 0.5;
   const routes: PlayGeometry['routes'] = {};
   for (const a of play.assignments) {
     const moving = motion && play.motion!.player === a.player;
     const start = moving ? motion!.routeStart : players[a.player];
     const route = a.routeId ? routeDef(a.routeId) : undefined;
     if (a.custom) {
-      routes[a.player] = { points: [start, ...a.custom], end: route?.end ?? 'arrow', custom: true, carrier: isCarrierRoute(a.routeId) };
+      if (!a.custom.length) continue;
+      const points = [start, ...a.custom.map((p) => (p.y > maxY ? { x: p.x, y: maxY } : p))];
+      routes[a.player] = { points, end: a.end ?? route?.end ?? 'arrow', custom: true, carrier: a.carrier ?? isCarrierRoute(a.routeId) };
     } else if (route) {
       const points = buildRoutePoints(start, route, {
         strength: play.strength, depth: a.depth, flip: a.flip, side: moving ? motion!.side : undefined, d,
@@ -45,6 +59,12 @@ export function buildPaths(
     }
   }
   return { players, motion: motion ? { player: play.motion!.player, path: motion.path } : undefined, routes, exchanges: play.exchanges ?? [] };
+}
+
+/** Every player at the ball: the fallback for a drawn play whose alignment misses someone. */
+function blankPlayers(): Players {
+  const at = () => ({ x: 0, y: 0 });
+  return { Q: at(), C: at(), X: at(), Y: at(), Z: at() };
 }
 
 /** Choice: man breaks 3 yd across and 3 yd deeper (inside by default), zone settles a yard back. */

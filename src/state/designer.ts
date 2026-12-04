@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { parseCall, type CallFields } from '../core/call';
-import { allowedModifiers, formationNameError, formationQDepth, mirror } from '../core/formation';
+import { freezePlay } from '../core/draw';
+import { allowedModifiers, formationNameError, formationNames, formationQDepth, mirror } from '../core/formation';
 import { buildPaths } from '../core/geometry';
-import type { TextKey } from '../i18n/en';
-import { createPlay, flipPlay, nextPlayId, playCall, regenerate } from '../core/play';
+import { t, type TextKey } from '../i18n/en';
+import { createPlay, flipPlay, isDrawn, nextPlayId, playCall, regenerate } from '../core/play';
 import { needsJetMotion } from '../core/runs';
 import { renamePlayFormation } from '../core/savedFormations';
 import type { Play, SavedFormation } from '../types';
@@ -178,6 +179,26 @@ export const resetRoutes = (): void => setPlay(regenerate);
 /** Keep the drawing but treat it as a new, unsaved play. */
 export const newPlay = (): void => update({ play: { ...state.play, id: 'draft' } });
 
+/** Turn the play into a drawn play that looks the same (one undo step). A drawn play stays as it is. */
+export function enterDraw(): void {
+  if (isDrawn(state.play)) return;
+  commit(freezePlay(state.play, state.spot));
+  update({ blitz: 'off' });
+}
+
+/**
+ * Back from a drawing to a generated play with `source`. The formation stays if it still exists, else plain Deuce (no modifier);
+ * a drawn motion cannot be regenerated, so it is dropped. One undo step.
+ */
+export function leaveDraw(source: CallFields['source']): void {
+  const known = formationNames().includes(state.play.formation);
+  // A missing formation falls back to plain Deuce: the old modifier belonged to the old formation.
+  changeCall(known ? { source, motion: undefined } : { source, formation: 'Deuce', modifier: undefined, motion: undefined }, true);
+}
+
+/** Rename the play (the name of a drawn play). One undo step. */
+export const setName = (name: string): void => setPlay((p) => ({ ...p, name }));
+
 /** Change the QB depth (the formation's own depth is the default and is not stored). */
 export function setQDepth(v: number): void {
   const isDefault = v === formationQDepth(state.play.formation);
@@ -191,7 +212,8 @@ export function savePlay(session: Session): { ok: true; id: string } | { ok: fal
   if (session.readOnly) return { ok: false };
   const current = state.play;
   const id = current.id === 'draft' ? nextPlayId(session.playbook) : current.id;
-  const saved: Play = { ...current, id, name: playCall(current) };
+  const name = isDrawn(current) ? current.name.trim() || t('designer.drawnDefaultName') : playCall(current);
+  const saved: Play = { ...current, id, name };
   update({ play: saved });
   session.edit((pb) => ({ ...pb, plays: [...pb.plays.filter((p) => p.id !== saved.id), saved] }));
   return { ok: true, id };
@@ -200,6 +222,7 @@ export function savePlay(session: Session): { ok: true; id: string } | { ok: fal
 /**
  * Save the play's current alignment (with its QB depth) as a new formation in the session's playbook,
  * stored in the Right orientation, and switch the play to it. The play looks the same afterwards; one undo step.
+ * A drawn play is not rebuilt: it only takes the new name as its formation label.
  */
 export function saveFormation(session: Session, name: string): { ok: true } | { ok: false; error: TextKey } {
   if (session.readOnly) return { ok: false, error: 'designer.readOnly' };
@@ -209,6 +232,12 @@ export function saveFormation(session: Session, name: string): { ok: true } | { 
   const drawn = buildPaths(current).players;
   const formation: SavedFormation = { name, players: current.strength === 'L' ? mirror(drawn) : drawn };
   session.edit((pb) => ({ ...pb, formations: [...(pb.formations ?? []), formation] }));
+  // A drawn play keeps its drawing: the formation is only its label.
+  if (isDrawn(current)) {
+    const { modifier: _m, ...label } = current;
+    commit({ ...label, formation: name });
+    return { ok: true };
+  }
   const { qDepth: _drawnDepth, ...rest } = current; // the new formation carries the depth as its default
   commit(rebuilt(rest, { formation: name, modifier: undefined }, false));
   return { ok: true };

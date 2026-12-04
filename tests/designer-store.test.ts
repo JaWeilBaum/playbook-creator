@@ -4,11 +4,12 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { resolveFormation, setSavedFormations } from '@/core/formation';
 import { buildPaths } from '@/core/geometry';
 import { parseCall } from '@/core/call';
-import { createPlay, playCall } from '@/core/play';
+import { createPlay, isDrawn, playCall } from '@/core/play';
+import { freezePlay } from '@/core/draw';
 import { Session } from '@/state/session';
 import {
-  applyCall, beginEdit, changeCall, designer, endEdit, flip, formationRenamed, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
-  setPlay, setQDepth, setSpot, subscribe, undo, useDesigner,
+  applyCall, beginEdit, changeCall, designer, endEdit, enterDraw, flip, leaveDraw, formationRenamed, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
+  setName, setPlay, setQDepth, setSpot, subscribe, undo, useDesigner,
 } from '@/state/designer';
 import { movePlayer } from '@/core/edit';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
@@ -300,4 +301,126 @@ test('formationRenamed leaves a play on another formation as it is', () => {
   formationRenamed('Empty', 'Spread');
   expect(designer().play).toBe(before);
   expect(designer().canUndo).toBe(false);
+});
+
+test('enterDraw freezes the play and turns the blitz preview off', () => {
+  setSpot(12);
+  setBlitz('both');
+  const before = designer().play;
+  enterDraw();
+  expect(designer().play).toEqual(freezePlay(before, 12));
+  expect(isDrawn(designer().play)).toBe(true);
+  expect(designer().blitz).toBe('off');
+});
+
+test('enterDraw on a drawn play does nothing', () => {
+  enterDraw();
+  const drawn = designer().play;
+  enterDraw();
+  expect(designer().play).toBe(drawn);
+  undo();
+  expect(isDrawn(designer().play)).toBe(false);
+  expect(designer().canUndo).toBe(false);
+});
+
+test('undo after enterDraw returns the generated play', () => {
+  const before = designer().play;
+  enterDraw();
+  undo();
+  expect(designer().play).toEqual(before);
+});
+
+test('leaveDraw back to a concept regenerates', () => {
+  expect(applyCall('Trips Left – Jet – Flood')).toEqual({ ok: true });
+  enterDraw();
+  expect(designer().play.motion?.type).toBe('Custom');
+  setPlay((p) => movePlayer(p, 'X', { x: -9, y: -1 }));
+  leaveDraw({ kind: 'concept', id: 'mesh' });
+  const p = designer().play;
+  expect(p.source).toEqual({ kind: 'concept', id: 'mesh' });
+  expect(p.formation).toBe('Trips');
+  expect(p.strength).toBe('L');
+  expect(p.motion).toBeUndefined();
+  expect(p.alignment).toBeUndefined();
+  expect(p.assignments.every((a) => a.custom === undefined)).toBe(true);
+  expect(playCall(p)).toBe('Trips Left – Mesh');
+  undo(); // one step back: the drawing
+  expect(isDrawn(designer().play)).toBe(true);
+  expect(designer().play.alignment!.X).toEqual({ x: -9, y: -1 });
+});
+
+test('leaveDraw on a play whose formation no longer exists uses Deuce', () => {
+  setSavedFormations([{ name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } }]);
+  applyCall('Empty Right – Mesh');
+  enterDraw();
+  setSavedFormations(undefined);
+  leaveDraw({ kind: 'concept', id: 'flood' });
+  expect(designer().play.formation).toBe('Deuce');
+  expect(designer().play.modifier).toBeUndefined();
+  expect(playCall(designer().play)).toBe('Deuce Right – Flood');
+});
+
+test('setName renames the play as an undo step', () => {
+  enterDraw();
+  setName('Bunch Fade');
+  expect(designer().play.name).toBe('Bunch Fade');
+  undo();
+  expect(designer().play.name).toBe('Deuce Right – Mesh');
+});
+
+test('savePlay keeps the drawn name', () => {
+  const session = newSession();
+  enterDraw();
+  setName('Bunch Fade');
+  expect(savePlay(session)).toEqual({ ok: true, id: expect.any(String) });
+  expect(designer().play.name).toBe('Bunch Fade');
+  expect(session.playbook.plays.at(-1)!.name).toBe('Bunch Fade');
+});
+
+test('empty name saves as "Drawn play"', () => {
+  const session = newSession();
+  enterDraw();
+  setName('   ');
+  savePlay(session);
+  expect(designer().play.name).toBe('Drawn play');
+  expect(session.playbook.plays.at(-1)!.name).toBe('Drawn play');
+});
+
+test('saveFormation on a drawn play keeps the drawing and only labels the formation', () => {
+  const session = newSession();
+  enterDraw();
+  setPlay((p) => movePlayer(p, 'X', { x: 9, y: -1 }));
+  const before = designer().play;
+  expect(saveFormation(session, 'Nub')).toEqual({ ok: true });
+  expect(session.playbook.formations!.map((f) => f.name)).toEqual(['Nub']);
+  const p = designer().play;
+  expect(p.formation).toBe('Nub');
+  expect(isDrawn(p)).toBe(true);
+  expect(p.alignment).toEqual(before.alignment);
+  expect(p.assignments).toEqual(before.assignments);
+  undo();
+  expect(designer().play).toEqual(before);
+});
+
+test('leaveDraw falls back to Deuce without the old modifier', () => {
+  setSavedFormations([{ name: 'Nub', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } }]);
+  expect(applyCall('Trips Tight Right – Mesh')).toEqual({ ok: true });
+  enterDraw();
+  setPlay((p) => ({ ...p, formation: 'Nub' })); // a label for a saved formation, modifier still Tight
+  setSavedFormations(undefined);
+  leaveDraw({ kind: 'concept', id: 'mesh' });
+  expect(designer().play.formation).toBe('Deuce');
+  expect(designer().play.modifier).toBeUndefined();
+  expect(playCall(designer().play)).toBe('Deuce Right – Mesh');
+});
+
+test('saveFormation on a drawn play clears the modifier', () => {
+  const session = newSession();
+  expect(applyCall('Trips Tight Right – Mesh')).toEqual({ ok: true });
+  enterDraw();
+  expect(designer().play.modifier).toBe('Tight');
+  expect(saveFormation(session, 'Nub')).toEqual({ ok: true });
+  expect(designer().play.formation).toBe('Nub');
+  expect(designer().play.modifier).toBeUndefined();
+  expect('modifier' in designer().play).toBe(false);
 });

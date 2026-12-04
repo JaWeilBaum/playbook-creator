@@ -23,12 +23,14 @@ export interface FieldProps {
   progression?: Id[];
   /** Called while a route point handle is dragged; `to` is in field yards. */
   onPointMove?: (player: Id, index: number, to: Pt) => void;
-  /** Called while a player circle (C, X, Y, Z; not Q) is dragged; `to` is in field yards. */
+  /** Called while a player circle (C, X, Y, Z; Q only with `lockQ={false}`) is dragged; `to` is in field yards. */
   onPlayerMove?: (player: Id, to: Pt) => void;
   /** Called when a drag of any handle starts (pointer down). */
   onDragStart?: () => void;
   /** Called when that drag ends (pointer up or cancel). */
   onDragEnd?: () => void;
+  /** The QB circle stays put (default). Drawn plays pass `false`, so the QB can be moved too. */
+  lockQ?: boolean;
   /** No handles and no dragging (thumbnails, print, read-only playbooks). */
   readOnly?: boolean;
   /** Classes for the <svg>, e.g. size (`w-full max-w-xl`, `h-24`). */
@@ -110,7 +112,7 @@ function Defenders({ defenders, offense, ghost }: { defenders: DefPlayer[]; offe
 type DragTarget = { player: Id; index?: number; pointerId: number };
 
 export function Field(props: FieldProps) {
-  const { players, d, geometry, defense, progression, readOnly, className, label } = props;
+  const { players, d, geometry, defense, progression, readOnly, className, label, lockQ = true } = props;
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<DragTarget | null>(null);
   const view = fieldView(d);
@@ -204,7 +206,7 @@ export function Field(props: FieldProps) {
           <g key={id} data-player={id}>
             <circle
               cx={p.x} cy={-p.y} r={0.9} fill={playerColour(id)} stroke="var(--field-turf)" strokeWidth={0.12}
-              {...(canMovePlayers && id !== 'Q' ? dragHandlers(id) : {})}
+              {...(canMovePlayers && !(lockQ && id === 'Q') ? dragHandlers(id) : {})}
             />
             <text x={p.x} y={-p.y + 0.38} textAnchor="middle" fontSize={1.1} fontWeight={700} fill="var(--player-ink)" pointerEvents="none">{id}</text>
           </g>

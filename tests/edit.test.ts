@@ -47,6 +47,7 @@ describe('moveRoutePoint', () => {
 
 import { movePlayer, setDepth, toggleFlip } from '../src/core/edit';
 import { flipPlay } from '../src/core/play';
+import { freezePlay } from '../src/core/draw';
 
 const at = (x: number, y: number) => ({ x, y });
 const call = (text: string) => { const r = parseCall(text); if (!r.ok) throw new Error(r.error); return createPlay('p001', r.call); };
@@ -115,5 +116,23 @@ describe('movePlayer', () => {
     const base = call('Deuce Right – Slant');
     const p = movePlayer({ ...base, motion: { type: 'Zip', player: 'Y' } }, 'Y', at(7, 0));
     expect(buildPaths(p).motion!.path[0]).toEqual(at(7, 0));
+  });
+});
+
+describe('drawn plays', () => {
+  const drawn = () => freezePlay(call('Deuce Right – Jet'));
+  test('isCustom is false for a drawn play', () => {
+    expect(isCustom(drawn())).toBe(false);
+  });
+  test('movePlayer moves the QB of a drawn play, with the same limits', () => {
+    const p = drawn();
+    expect(movePlayer(p, 'Q', at(3.04, -4.02)).alignment!.Q).toEqual(at(3, -4));
+    expect(movePlayer(p, 'Q', at(40, -40)).alignment!.Q).toEqual(at(12, -8));
+    expect(movePlayer(p, 'Q', at(0, 5)).alignment!.Q).toEqual(at(0, 0));
+    expect(movePlayer(p, 'X', at(-9, -1)).alignment!.X).toEqual(at(-9, -1));
+  });
+  test('movePlayer still refuses the QB of a generated play', () => {
+    const p = call('Deuce Right – Jet');
+    expect(movePlayer(p, 'Q', at(3, -4))).toBe(p);
   });
 });

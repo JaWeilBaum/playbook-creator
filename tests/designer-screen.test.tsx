@@ -424,11 +424,66 @@ test('dragging a player moves the set position and the route follows; reset and 
   expect(z()).toBe(11);
 });
 
-test('the QB circle is not draggable', () => {
-  open();
+test('QB can be dragged in Draw mode only', async () => {
+  const { user } = open();
   identityCtm();
   drag(svg().querySelector('g[data-player="Q"] circle')!, 5, 4);
   expect(playerX('Q')).toBe(0);
+  await pick(user, 'Play type', 'Draw');
+  identityCtm();
+  drag(svg().querySelector('g[data-player="Q"] circle')!, 5, 4);
+  expect(playerX('Q')).toBe(5);
+});
+
+test('choosing Draw shows the Name box with the call text', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  expect(designer().play.source.kind).toBe('custom');
+  const name = screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement;
+  expect(name.value).toBe('Deuce Right – Mesh');
+  expect(screen.queryByRole('combobox', { name: 'Call' })).toBeNull();
+  // Controls that would rebuild the drawing from a call are gone; Launch and Save as formation stay.
+  for (const label of ['Formation', 'Strength', 'Modifier', 'Concept', 'Motion', 'Tag for C']) expect(screen.queryByRole('combobox', { name: label })).toBeNull();
+  expect(screen.queryByRole('spinbutton', { name: 'QB depth (yd)' })).toBeNull();
+  expect(select('Launch')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save as formation' })).toBeInTheDocument();
+  expect(screen.getByText('Drawn')).toBeInTheDocument();
+  const advice = screen.getByRole('region', { name: 'Advice' });
+  expect(advice).toHaveTextContent('No advice for drawn plays.');
+  expect(within(advice).queryByRole('combobox', { name: 'Defense shows' })).toBeNull();
+  // Typing renames the play when the box is left; one undo step.
+  await user.clear(name);
+  await user.type(name, 'Banana{Enter}');
+  expect(designer().play.name).toBe('Banana');
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.name).toBe('Deuce Right – Mesh');
+  expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Deuce Right – Mesh');
+});
+
+test('leaving Draw asks first and Cancel keeps the drawing', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  await pick(user, 'Play type', 'Concept');
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent('Your drawing will be replaced by the generated play.');
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(designer().play.source.kind).toBe('custom');
+  expect(select('Play type')).toHaveTextContent('Draw');
+  await pick(user, 'Play type', 'Digits (X-Y-Z)');
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Replace drawing' }));
+  expect(designer().play.source).toEqual({ kind: 'digits', x: 6, y: 2, z: 9 });
+  expect(callInput().value).toBe('Deuce Right – 6-2-9');
+});
+
+test('blitz toggle and Reset are hidden in Draw mode', async () => {
+  const { user } = open();
+  expect(screen.getByRole('button', { name: 'Reset routes' })).toBeInTheDocument();
+  expect(screen.getByRole('radiogroup', { name: 'Show blitz (hot rule)' })).toBeInTheDocument();
+  await pick(user, 'Play type', 'Draw');
+  expect(screen.queryByRole('button', { name: 'Reset routes' })).toBeNull();
+  expect(screen.queryByRole('radiogroup', { name: 'Show blitz (hot rule)' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Flip' })).toBeInTheDocument();
 });
 
 test('a choice route draws its man and zone branches', async () => {

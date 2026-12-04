@@ -5,6 +5,7 @@ import { PlayCardPrint } from '@/components/print/PlayCardPrint';
 import { WristbandPrint } from '@/components/print/WristbandPrint';
 import { parseCall } from '@/core/call';
 import { buildCallSheet } from '@/core/callsheet';
+import { freezePlay } from '@/core/draw';
 import { createPlay } from '@/core/play';
 import { emptyPlaybook } from '@/core/playbook';
 import { buildBand } from '@/core/wristband';
@@ -113,4 +114,15 @@ test('the call sheet prints its sections in order, with group headings and blank
   expect(rows).toHaveLength(8);
   expect(within(screen.getByRole('region', { name: 'By coverage' })).getByText('MAN')).toBeInTheDocument();
   expect(pageRule(container)).toContain('size: A4 portrait');
+});
+
+test('a drawn play prints its name on the card and the call sheet', () => {
+  const drawn = { ...freezePlay(mesh()), name: 'Banana' };
+  const pb = { ...playbook(), plays: [drawn, flood()] };
+  render(<PlayCardPrint plays={[drawn]} playbook={pb} perPage={2} />);
+  const card = screen.getByRole('article', { name: '21 Banana' });
+  expect(within(card).getByRole('heading', { name: 'Banana' })).toBeInTheDocument();
+  expect(within(card).getByRole('img', { name: 'Banana' })).toBeInTheDocument();
+  render(<CallSheetPrint sections={buildCallSheet(pb)} />);
+  expect(within(screen.getByRole('region', { name: 'Script (first 6–8)' })).getAllByRole('listitem')[0]).toHaveTextContent('21 Banana');
 });

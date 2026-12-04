@@ -8,7 +8,7 @@ export type Players = Record<Id, Pt>;
 // ---- Playbook file model (spec §3) ----
 export interface Route { id: string; digit?: number; path: [number, number][]; end: 'arrow' | 'stop'; depthEditable: boolean }
 /** `flip` mirrors the route's inside/outside (e.g. C's flat toward strength). Added beyond spec §3. */
-export interface Assignment { player: Id; routeId?: string; depth?: number; flip?: boolean; custom?: Pt[]; note?: string }
+export interface Assignment { player: Id; routeId?: string; depth?: number; flip?: boolean; custom?: Pt[]; note?: string; end?: 'arrow' | 'stop'; carrier?: boolean }
 export interface Exchange { type: 'handoff' | 'fake' | 'backward' | 'forward'; from: Id; to: Id | null; at: Pt; order: number }
 
 export interface Play {
@@ -17,7 +17,7 @@ export interface Play {
   formation: string; modifier?: Modifier; strength: Side; qDepth?: number; // qDepth added beyond spec §3
   /** Hand-moved set positions (added beyond spec §3). Routes start from these; "Reset" clears them. */
   alignment?: Partial<Record<Id, Pt>>;
-  motion?: { type: string; player: Id };
+  motion?: { type: string; player: Id; path?: Pt[] };
   source: { kind: 'concept'; id: string } | { kind: 'digits'; x: number; y: number; z: number } | { kind: 'run'; id: string } | { kind: 'custom' };
   tags: { player: Id; routeId: string }[];
   assignments: Assignment[]; exchanges: Exchange[];
