@@ -7,11 +7,16 @@ import { t, type TextKey } from '../i18n/en';
 import { createPlay, flipPlay, isDrawn, nextPlayId, playCall, regenerate } from '../core/play';
 import { needsJetMotion } from '../core/runs';
 import { renamePlayFormation } from '../core/savedFormations';
-import type { Play, SavedFormation } from '../types';
+import type { Id, Play, SavedFormation } from '../types';
 import type { Session } from './session';
 
 /** Blitz preview on the designer field: which side(s) show the hot-rule routes. */
 export type Blitz = 'off' | 'L' | 'R' | 'both';
+
+/** What a tap or drag on the field does in Draw mode. */
+export type Tool = 'move' | 'route' | 'motion' | 'exchange';
+/** A selected player, or one of its route points (`index` counts from 1). */
+export interface Selection { player: Id; index?: number }
 
 export interface DesignerState {
   /** The play being designed (id "draft" until it is saved). */
@@ -23,6 +28,9 @@ export interface DesignerState {
   adviceRow: string;
   canUndo: boolean;
   canRedo: boolean;
+  /** Draw-mode tool (view state, not part of undo history). */
+  tool: Tool;
+  selected?: Selection;
 }
 
 const START = 'Deuce Right – Mesh';
@@ -30,7 +38,7 @@ const START = 'Deuce Right – Mesh';
 function initial(): DesignerState {
   const r = parseCall(START);
   if (!r.ok) throw new Error(r.error);
-  return { play: createPlay('draft', r.call), spot: 25, blitz: 'off', adviceRow: '', canUndo: false, canRedo: false };
+  return { play: createPlay('draft', r.call), spot: 25, blitz: 'off', adviceRow: '', canUndo: false, canRedo: false, tool: 'move' };
 }
 
 /** Undo steps kept; the oldest is dropped beyond this. */
@@ -130,11 +138,13 @@ export function formationRenamed(from: string, to: string): void {
 export const setSpot = (spot: number): void => update({ spot });
 export const setBlitz = (blitz: Blitz): void => update({ blitz });
 export const setAdviceRow = (adviceRow: string): void => update({ adviceRow });
+export const setTool = (tool: Tool): void => update({ tool });
+export const select = (selected: Selection | undefined): void => update({ selected });
 
 /** Load an existing play into the designer (used by the Playbook screen). */
 export function openPlay(p: Play): void {
   clearHistory();
-  update({ play: structuredClone(p), blitz: 'off' });
+  update({ play: structuredClone(p), blitz: 'off', tool: 'move', selected: undefined });
 }
 
 function fieldsOf(p: Play): CallFields {
@@ -194,6 +204,7 @@ export function leaveDraw(source: CallFields['source']): void {
   const known = formationNames().includes(state.play.formation);
   // A missing formation falls back to plain Deuce: the old modifier belonged to the old formation.
   changeCall(known ? { source, motion: undefined } : { source, formation: 'Deuce', modifier: undefined, motion: undefined }, true);
+  update({ tool: 'move', selected: undefined });
 }
 
 /** Rename the play (the name of a drawn play). One undo step. */

@@ -44,6 +44,12 @@ export function movePlayer(play: Play, player: Id, to: Pt): Play {
   return { ...play, alignment: { ...play.alignment, [player]: at } };
 }
 
+/** Keep a route point on the field: x within ±MAX_X, y short of the back of the end zone (`d` = yards to the goal line). Rounded to 0.1. */
+export const clampRoutePoint = (to: Pt, d = 25): Pt => ({
+  x: round1(Math.min(MAX_X, Math.max(-MAX_X, to.x))),
+  y: round1(Math.min(d + END_ZONE - 0.5, to.y)),
+});
+
 /**
  * Move one point of a player's route. `index` counts from 1 (0 is the start, which is not draggable).
  * The route's other points are frozen as custom points so only the dragged one changes.
@@ -52,10 +58,6 @@ export function moveRoutePoint(play: Play, player: Id, index: number, to: Pt, d 
   const route = buildPaths(play, d).routes[player];
   if (!route || index < 1 || index >= route.points.length) return play;
   const custom = (play.assignments.find((a) => a.player === player)?.custom ?? route.points.slice(1)).map((p) => ({ ...p }));
-  const yMax = d + END_ZONE - 0.5;
-  custom[index - 1] = {
-    x: round1(Math.min(MAX_X, Math.max(-MAX_X, to.x))),
-    y: round1(Math.min(yMax, to.y)),
-  };
+  custom[index - 1] = clampRoutePoint(to, d);
   return { ...play, assignments: play.assignments.map((a) => (a.player === player ? { ...a, custom } : a)) };
 }

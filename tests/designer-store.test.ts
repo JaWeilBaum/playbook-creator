@@ -9,7 +9,7 @@ import { freezePlay } from '@/core/draw';
 import { Session } from '@/state/session';
 import {
   applyCall, beginEdit, changeCall, designer, endEdit, enterDraw, flip, leaveDraw, formationRenamed, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
-  setName, setPlay, setQDepth, setSpot, subscribe, undo, useDesigner,
+  select, setName, setPlay, setQDepth, setSpot, setTool, subscribe, undo, useDesigner,
 } from '@/state/designer';
 import { movePlayer } from '@/core/edit';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
@@ -423,4 +423,26 @@ test('saveFormation on a drawn play clears the modifier', () => {
   expect(designer().play.formation).toBe('Nub');
   expect(designer().play.modifier).toBeUndefined();
   expect('modifier' in designer().play).toBe(false);
+});
+
+test('tool and selection: default move and none; leaveDraw and openPlay reset them; not undo steps', () => {
+  expect(designer().tool).toBe('move');
+  expect(designer().selected).toBeUndefined();
+  enterDraw();
+  setTool('route');
+  select({ player: 'Z' });
+  expect(designer().tool).toBe('route');
+  expect(designer().selected).toEqual({ player: 'Z' });
+  undo(); // back before enterDraw: tool and selection are not part of history
+  expect(designer().tool).toBe('route');
+  redo();
+  leaveDraw({ kind: 'concept', id: 'mesh' });
+  expect(designer().tool).toBe('move');
+  expect(designer().selected).toBeUndefined();
+  enterDraw();
+  setTool('exchange');
+  select({ player: 'X', index: 1 });
+  openPlay(mk('p007', 'Trips Left – Flood'));
+  expect(designer().tool).toBe('move');
+  expect(designer().selected).toBeUndefined();
 });
