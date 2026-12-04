@@ -147,7 +147,8 @@ export function formationsReplaced(before: SavedFormation[], after: SavedFormati
   const gone = new Set(before.map((f) => f.name).filter((n) => !kept.has(n)));
   if (gone.size === 0) return;
   withSavedFormations(before, () => {
-    const fr = (p: Play): Play => (!isDrawn(p) && gone.has(p.formation) ? freezePlay(p, state.spot) : p);
+    // Frozen at the default spot, like deleteFormation freezes the playbook copy: near the goal a freeze would clip points.
+    const fr = (p: Play): Play => (!isDrawn(p) && gone.has(p.formation) ? freezePlay(p, 25) : p);
     past = past.map(fr);
     future = future.map(fr);
     const play = fr(state.play);
