@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { parseCall, type CallFields } from '../src/core/call';
-import { appendRoutePoint, clearRoute, freezePlay, removeRoutePoint, setCarrier, setRouteEnd } from '../src/core/draw';
+import {
+  appendMotionPoint,
+  appendRoutePoint,
+  clearMotion,
+  clearRoute,
+  freezePlay,
+  moveMotionPoint,
+  removeMotionPoint,
+  removeRoutePoint,
+  setCarrier,
+  setRouteEnd,
+} from '../src/core/draw';
 import { clampRoutePoint } from '../src/core/edit';
 import { buildPaths } from '../src/core/geometry';
 import { createPlay, playCall } from '../src/core/play';
@@ -253,5 +264,143 @@ describe('setCarrier', () => {
     const p = drawn('Deuce Right – Mesh');
     const without: Play = { ...p, assignments: p.assignments.filter((a) => a.player !== 'Q') };
     expect(setCarrier(without, 'Q', true)).toBe(without);
+  });
+});
+
+/** A drawn play with no motion. */
+const still = (): Play => {
+  const { motion: _m, ...p } = drawn('Deuce Right – Mesh');
+  return p;
+};
+
+describe('appendMotionPoint', () => {
+  test('starts a Custom motion for the player; the route starts at the last motion point', () => {
+    const p = still();
+    const q = appendMotionPoint(p, 'Z', { x: 2, y: -1 });
+    expect(q.motion).toEqual({ type: 'Custom', player: 'Z', path: [{ x: 2, y: -1 }] });
+    const g = buildPaths(q);
+    expect(g.motion!.path).toEqual([g.players.Z, { x: 2, y: -1 }]);
+    expect(g.routes.Z!.points[0]).toEqual({ x: 2, y: -1 });
+  });
+
+  test('the same player: appends to the path', () => {
+    const p = appendMotionPoint(appendMotionPoint(still(), 'Z', { x: 2, y: -1 }), 'Z', { x: -3, y: -2 });
+    expect(p.motion).toEqual({ type: 'Custom', player: 'Z', path: [{ x: 2, y: -1 }, { x: -3, y: -2 }] });
+    expect(buildPaths(p).routes.Z!.points[0]).toEqual({ x: -3, y: -2 });
+  });
+
+  test('motion for a second player replaces the first', () => {
+    const p = appendMotionPoint(appendMotionPoint(still(), 'Z', { x: 2, y: -1 }), 'Z', { x: 1, y: -1 });
+    const q = appendMotionPoint(p, 'X', { x: 4, y: -2 });
+    expect(q.motion).toEqual({ type: 'Custom', player: 'X', path: [{ x: 4, y: -2 }] });
+  });
+
+  test('C cannot be put in motion', () => {
+    const p = still();
+    expect(appendMotionPoint(p, 'C', { x: 1, y: -1 })).toBe(p);
+    const m = appendMotionPoint(p, 'Z', { x: 2, y: -1 });
+    expect(appendMotionPoint(m, 'C', { x: 1, y: -1 })).toBe(m);
+  });
+
+  test('motion points stay behind the line (x within ±12, −8 ≤ y ≤ 0), rounded to 0.1', () => {
+    const p = still();
+    expect(appendMotionPoint(p, 'Z', { x: 30, y: 5 }).motion!.path).toEqual([{ x: 12, y: 0 }]);
+    expect(appendMotionPoint(p, 'Z', { x: -30, y: -20 }).motion!.path).toEqual([{ x: -12, y: -8 }]);
+    expect(appendMotionPoint(p, 'Z', { x: 1.04, y: -2.06 }).motion!.path).toEqual([{ x: 1, y: -2.1 }]);
+    expect(appendMotionPoint(p, 'Z', { x: -0.01, y: -0.01 }).motion!.path).toEqual([{ x: 0, y: 0 }]);
+    expect(Object.is(appendMotionPoint(p, 'Z', { x: -0.01, y: -0.01 }).motion!.path![0]!.x, 0)).toBe(true);
+  });
+
+  test('a preset motion is replaced by a Custom motion from scratch', () => {
+    const p = createPlay('p001', call('Trips Left – Jet – Flood – C Wheel'));
+    expect(p.motion!.path).toBeUndefined();
+    const q = appendMotionPoint(p, p.motion!.player, { x: 1, y: -1 });
+    expect(q.motion).toEqual({ type: 'Custom', player: p.motion!.player, path: [{ x: 1, y: -1 }] });
+  });
+
+  test('does not mutate the play', () => {
+    const p = appendMotionPoint(still(), 'Z', { x: 2, y: -1 });
+    const copy = JSON.parse(JSON.stringify(p));
+    appendMotionPoint(p, 'Z', { x: 3, y: -1 });
+    appendMotionPoint(p, 'X', { x: 3, y: -1 });
+    expect(p).toEqual(copy);
+  });
+});
+
+describe('moveMotionPoint', () => {
+  const twoPoints = () => appendMotionPoint(appendMotionPoint(still(), 'Z', { x: 2, y: -1 }), 'Z', { x: -3, y: -2 });
+
+  test('moves the point at index (1 = first point after the set position), clamped', () => {
+    const p = twoPoints();
+    expect(moveMotionPoint(p, 1, { x: 5, y: -4 }).motion!.path).toEqual([{ x: 5, y: -4 }, { x: -3, y: -2 }]);
+    expect(moveMotionPoint(p, 2, { x: 40, y: 3 }).motion!.path).toEqual([{ x: 2, y: -1 }, { x: 12, y: 0 }]);
+    expect(buildPaths(moveMotionPoint(p, 2, { x: 6, y: -5 })).routes.Z!.points[0]).toEqual({ x: 6, y: -5 });
+  });
+
+  test('out-of-range index or no drawn motion: unchanged', () => {
+    const p = twoPoints();
+    expect(moveMotionPoint(p, 0, { x: 1, y: -1 })).toBe(p);
+    expect(moveMotionPoint(p, 3, { x: 1, y: -1 })).toBe(p);
+    expect(moveMotionPoint(p, 1.5, { x: 1, y: -1 })).toBe(p);
+    const s = still();
+    expect(moveMotionPoint(s, 1, { x: 1, y: -1 })).toBe(s);
+    const preset = createPlay('p001', call('Trips Left – Jet – Flood – C Wheel'));
+    expect(moveMotionPoint(preset, 1, { x: 1, y: -1 })).toBe(preset);
+  });
+
+  test('does not mutate the play', () => {
+    const p = twoPoints();
+    const copy = JSON.parse(JSON.stringify(p));
+    moveMotionPoint(p, 1, { x: 5, y: -4 });
+    expect(p).toEqual(copy);
+  });
+});
+
+describe('removeMotionPoint', () => {
+  const twoPoints = () => appendMotionPoint(appendMotionPoint(still(), 'Z', { x: 2, y: -1 }), 'Z', { x: -3, y: -2 });
+
+  test('removes the point at index', () => {
+    const p = twoPoints();
+    expect(removeMotionPoint(p, 1).motion!.path).toEqual([{ x: -3, y: -2 }]);
+    const q = removeMotionPoint(p, 2);
+    expect(q.motion!.path).toEqual([{ x: 2, y: -1 }]);
+    expect(buildPaths(q).routes.Z!.points[0]).toEqual({ x: 2, y: -1 });
+  });
+
+  test('removing the last point deletes the motion', () => {
+    const p = removeMotionPoint(removeMotionPoint(twoPoints(), 2), 1);
+    expect(p).not.toHaveProperty('motion');
+    expect(buildPaths(p).motion).toBeUndefined();
+  });
+
+  test('out-of-range index or no drawn motion: unchanged', () => {
+    const p = twoPoints();
+    expect(removeMotionPoint(p, 0)).toBe(p);
+    expect(removeMotionPoint(p, 3)).toBe(p);
+    expect(removeMotionPoint(p, -1)).toBe(p);
+    const s = still();
+    expect(removeMotionPoint(s, 1)).toBe(s);
+    const preset = createPlay('p001', call('Trips Left – Jet – Flood – C Wheel'));
+    expect(removeMotionPoint(preset, 1)).toBe(preset);
+  });
+});
+
+describe('clearMotion', () => {
+  test('removes the motion; the route starts at the set position again', () => {
+    const p = appendMotionPoint(still(), 'Z', { x: 2, y: -1 });
+    const q = clearMotion(p);
+    expect(q).not.toHaveProperty('motion');
+    const g = buildPaths(q);
+    expect(g.routes.Z!.points[0]).toEqual(g.players.Z);
+  });
+
+  test('no motion: unchanged', () => {
+    const s = still();
+    expect(clearMotion(s)).toBe(s);
+  });
+
+  test('clears a preset motion too', () => {
+    const p = createPlay('p001', call('Trips Left – Jet – Flood – C Wheel'));
+    expect(clearMotion(p)).not.toHaveProperty('motion');
   });
 });

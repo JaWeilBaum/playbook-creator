@@ -1,4 +1,4 @@
-import { clampRoutePoint } from './edit';
+import { clampBehindLine, clampRoutePoint } from './edit';
 import { buildPaths } from './geometry';
 import { isDrawn, playCall } from './play';
 import { isCarrierRoute } from './runs';
@@ -84,4 +84,43 @@ export function setCarrier(play: Play, player: Id, on: boolean): Play {
   return withAssignment(play, player, ({ carrier: _c, ...rest }) =>
     on ? { ...rest, carrier: true } : isCarrierRoute(rest.routeId) ? { ...rest, carrier: false } : rest,
   );
+}
+
+/** A play without its motion. */
+const noMotion = ({ motion: _m, ...rest }: Play): Play => rest;
+
+/** The drawn motion path (points after the set position), or undefined for no motion or a preset one. */
+const motionPath = (play: Play): Pt[] | undefined => (play.motion?.type === 'Custom' ? play.motion.path : undefined);
+
+/**
+ * Add a point to a player's drawn motion (clamped behind the line: x within ±12, −8 ≤ y ≤ 0).
+ * The same player's motion grows; any other motion (another player's, or a preset) is replaced. C cannot move.
+ */
+export function appendMotionPoint(play: Play, player: Id, to: Pt): Play {
+  if (player === 'C') return play;
+  const pt = clampBehindLine(to);
+  const path = motionPath(play);
+  const keep = path && play.motion!.player === player ? path : [];
+  return { ...play, motion: { type: 'Custom', player, path: [...keep, pt] } };
+}
+
+/** Move one motion point. `index` counts from 1 (0 is the set position). */
+export function moveMotionPoint(play: Play, index: number, to: Pt): Play {
+  const path = motionPath(play);
+  if (!path || !Number.isInteger(index) || index < 1 || index > path.length) return play;
+  const next = path.map((p, i) => (i === index - 1 ? clampBehindLine(to) : { ...p }));
+  return { ...play, motion: { ...play.motion!, path: next } };
+}
+
+/** Remove one motion point. `index` counts from 1. Removing the last point removes the motion. */
+export function removeMotionPoint(play: Play, index: number): Play {
+  const path = motionPath(play);
+  if (!path || !Number.isInteger(index) || index < 1 || index > path.length) return play;
+  const next = path.filter((_, i) => i !== index - 1);
+  return next.length ? { ...play, motion: { ...play.motion!, path: next } } : noMotion(play);
+}
+
+/** Remove the motion (drawn or preset). */
+export function clearMotion(play: Play): Play {
+  return play.motion ? noMotion(play) : play;
 }

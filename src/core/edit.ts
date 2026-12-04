@@ -37,11 +37,16 @@ export function toggleFlip(play: Play, player: Id): Play {
   return patch(play, player, ({ flip, ...rest }) => (flip ? rest : { ...rest, flip: true }));
 }
 
+/** Keep a point on or behind the line of scrimmage: x within ±MAX_X, −8 ≤ y ≤ 0. Rounded to 0.1. */
+export const clampBehindLine = (to: Pt): Pt => ({
+  x: round1(Math.min(MAX_X, Math.max(-MAX_X, to.x))),
+  y: round1(Math.min(0, Math.max(-8, to.y))),
+});
+
 /** Move a player's set position. On or behind the line, inside the field. In a generated play the QB's depth has its own control; in a drawn play the QB moves like anyone. */
 export function movePlayer(play: Play, player: Id, to: Pt): Play {
   if (player === 'Q' && !isDrawn(play)) return play;
-  const at = { x: round1(Math.min(MAX_X, Math.max(-MAX_X, to.x))), y: round1(Math.min(0, Math.max(-8, to.y))) };
-  return { ...play, alignment: { ...play.alignment, [player]: at } };
+  return { ...play, alignment: { ...play.alignment, [player]: clampBehindLine(to) } };
 }
 
 /** Keep a route point on the field: x within ±MAX_X, y short of the back of the end zone (`d` = yards to the goal line). Rounded to 0.1. */
