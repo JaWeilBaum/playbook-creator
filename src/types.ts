@@ -30,4 +30,11 @@ export interface DefPlayer { label: string; at: Pt; job: 'blitz' | 'man' | 'zone
 export interface DefenseCall { rush: 'Hold' | 'Solo' | 'Duo'; coverage: string; tags: string[]; players: DefPlayer[]; situations: string[] }
 export interface ScoutEntry { playId: string; down: number; distance: number; result: 'complete' | 'incomplete' | 'int' | 'sack' | 'run'; yards: number; coverage?: string }
 export interface Settings { teamName: string; routeDepths: Record<string, number>; hotAt: 1 | 2; colours: Record<Id, string> }
-export interface Playbook { schemaVersion: 1; settings: Settings; plays: Play[]; defense: DefenseCall[]; log: ScoutEntry[] }
+/** A formation the coach saved by name. Positions are for strength Right. */
+export interface SavedFormation { name: string; players: Record<Id, Pt> }
+export interface Playbook {
+  schemaVersion: 2; settings: Settings; plays: Play[];
+  /** Saved formations; the key is absent when there are none. */
+  formations?: SavedFormation[];
+  defense: DefenseCall[]; log: ScoutEntry[];
+}

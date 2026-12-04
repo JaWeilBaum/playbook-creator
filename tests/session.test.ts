@@ -92,7 +92,7 @@ describe('Session', () => {
   });
 
   test('invalid or newer file opens read-only and refuses to save', async () => {
-    const { gh, s } = setup(JSON.stringify({ ...emptyPlaybook(), schemaVersion: 2 }));
+    const { gh, s } = setup(JSON.stringify({ ...emptyPlaybook(), schemaVersion: 3 }));
     expect((await s.load()).status).toBe('invalid');
     expect(s.readOnly).toBe(true);
     await expect(s.save('x')).rejects.toThrow(/read-only/i);

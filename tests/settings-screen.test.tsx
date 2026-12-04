@@ -7,7 +7,7 @@ import { ThemeProvider } from '@/components/ThemeProvider';
 import { emptyPlaybook, serializePlaybook } from '@/core/playbook';
 import { SettingsScreen } from '@/screens/SettingsScreen';
 import { Session } from '@/state/session';
-import type { Play } from '@/types';
+import type { Play, SavedFormation } from '@/types';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
 
 const TOKEN = 'ghp_SECRET123';
@@ -145,6 +145,26 @@ test('a conflict asks which version to keep before saving', async () => {
   await waitFor(() => expect(status()).toHaveTextContent('All changes saved'));
   expect(JSON.parse(gh.text!).plays.map((p: Play) => p.name)).toEqual(['L']);
   expect(screen.queryByRole('radiogroup', { name: 'Play a' })).not.toBeInTheDocument();
+});
+
+test('a formation conflict is labelled with the formation name', async () => {
+  const user = userEvent.setup();
+  const fm = (x: number): SavedFormation => ({
+    name: 'Empty', players: { Q: { x: 0, y: -5 }, C: { x: 0, y: 0 }, X: { x, y: 0 }, Y: { x: 5, y: 0 }, Z: { x: 10, y: 0 } },
+  });
+  const text = (x: number) => serializePlaybook({ ...emptyPlaybook(), formations: [fm(x)] });
+  const { gh, s } = setup(text(-10));
+  s.connect({ owner: 'me', repo: 'data', branch: 'main', token: TOKEN }, false);
+  await s.load();
+  gh.set(text(-8));
+  act(() => s.edit((pb) => ({ ...pb, formations: [fm(-12)] })));
+  show(s);
+  await user.click(button('Save to GitHub'));
+  const group = await screen.findByRole('radiogroup', { name: 'Formation Empty' });
+  await user.click(within(group).getByRole('radio', { name: 'Keep mine' }));
+  await user.click(button('Apply choices and save'));
+  await waitFor(() => expect(status()).toHaveTextContent('All changes saved'));
+  expect(JSON.parse(gh.text!).formations[0].players.X.x).toBe(-12);
 });
 
 test('remote deletions must be confirmed before saving', async () => {

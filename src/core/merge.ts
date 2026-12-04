@@ -1,10 +1,10 @@
-import type { Playbook } from './../types';
-import { canonical } from './playbook';
+import type { Playbook, SavedFormation } from './../types';
+import { canonical, SCHEMA_VERSION } from './playbook';
 
 export type Choice = 'local' | 'remote';
 export interface Conflict {
-  key: string; // play id, or 'settings' | 'defense' | 'log'
-  kind: 'play' | 'settings' | 'defense' | 'log';
+  key: string; // play id, `formation:<name>`, or 'settings' | 'defense' | 'log'
+  kind: 'play' | 'formation' | 'settings' | 'defense' | 'log';
   local: unknown;
   remote: unknown;
 }
@@ -48,12 +48,26 @@ export function mergePlaybooks(base: Playbook, local: Playbook, remote: Playbook
     else if (lm.has(id) || rm.has(id)) deletions.push(id);
   }
 
+  // Saved formations merge by name. Order: remote's order, then names only local
+  // has (in local order), then names only in base (which `pick` may keep on a conflict).
+  const byName = (p: Playbook) => new Map((p.formations ?? []).map((f) => [f.name, f]));
+  const [bf, lf, rf] = [byName(base), byName(local), byName(remote)];
+  const formations: SavedFormation[] = [];
+  for (const name of new Set([...rf.keys(), ...lf.keys(), ...bf.keys()])) {
+    const f = pick(`formation:${name}`, 'formation', bf.get(name), lf.get(name), rf.get(name));
+    if (f) formations.push(f);
+  }
+
+  // Start from remote so top-level keys this version does not know survive the merge.
+  const { formations: _drop, ...rest } = remote;
   const merged: Playbook = {
-    schemaVersion: 1,
+    ...rest,
+    schemaVersion: SCHEMA_VERSION,
     settings: pick('settings', 'settings', base.settings, local.settings, remote.settings)!,
     plays,
     defense: pick('defense', 'defense', base.defense, local.defense, remote.defense)!,
     log: pick('log', 'log', base.log, local.log, remote.log)!,
+    ...(formations.length ? { formations } : {}),
   };
   return { merged, conflicts, deletions };
 }

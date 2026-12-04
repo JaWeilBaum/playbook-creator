@@ -49,6 +49,7 @@ export const en = {
   'settings.saveTitle': 'Save to GitHub',
   'settings.saveHint': 'Each save is one commit. If the file changed on GitHub, you choose what to keep.',
   'settings.play': 'Play',
+  'settings.formation': 'Formation',
   'settings.fileTitle': 'Import & export',
   'settings.fileHint': 'Move the playbook as a JSON file. The GitHub token is never part of it.',
   'settings.appearance': 'Appearance',

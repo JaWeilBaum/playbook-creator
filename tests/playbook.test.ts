@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { emptyPlaybook, parsePlaybook, serializePlaybook } from '../src/core/playbook';
+import { canonical, emptyPlaybook, parsePlaybook, serializePlaybook } from '../src/core/playbook';
 import type { Play, Playbook } from '../src/types';
 
 const play = (id: string, over: Partial<Play> = {}): Play => ({
@@ -22,7 +22,11 @@ describe('serializePlaybook', () => {
     const text = serializePlaybook({ ...emptyPlaybook(), plays: [play('b'), play('a')] });
     expect(text.indexOf('"id": "a"')).toBeLessThan(text.indexOf('"id": "b"'));
     expect(text.endsWith('}\n')).toBe(true);
-    expect(text).toContain('\n  "schemaVersion": 1');
+  });
+
+  test('serializes with schemaVersion 2', () => {
+    const text = serializePlaybook(emptyPlaybook());
+    expect(text).toContain('\n  "schemaVersion": 2');
   });
 
   test('key order is fixed regardless of insertion order', () => {
@@ -32,6 +36,16 @@ describe('serializePlaybook', () => {
     const pb2: Playbook = { ...emptyPlaybook(), plays: [shuffled] };
     expect(serializePlaybook(pb2)).toBe(serializePlaybook(pb1));
     expect(serializePlaybook(pb1).indexOf('"id"')).toBeLessThan(serializePlaybook(pb1).indexOf('"name"'));
+  });
+
+  test('orders formations after plays, and end, carrier, path after custom', () => {
+    const text = JSON.stringify(canonical({
+      log: [], defense: [], formations: [], plays: [], schemaVersion: 2,
+      note: '', path: [], carrier: 'X', end: 'route', custom: [],
+    }));
+    expect(Object.keys(JSON.parse(text))).toEqual([
+      'schemaVersion', 'plays', 'formations', 'defense', 'log', 'custom', 'end', 'carrier', 'path', 'note',
+    ]);
   });
 
   test('rounds coordinates to 0.1 yd and never writes -0', () => {
@@ -65,8 +79,20 @@ describe('parsePlaybook', () => {
     const text = JSON.stringify({ ...emptyPlaybook(), plays: [play('a'), play('a')] });
     expect(parsePlaybook(text).ok).toBe(false);
   });
-  test('a newer schema version is read-only, not saveable', () => {
-    const r = parsePlaybook(JSON.stringify({ ...emptyPlaybook(), schemaVersion: 2 }));
+  test('emptyPlaybook is version 2', () => {
+    expect(emptyPlaybook().schemaVersion).toBe(2);
+  });
+  test('parses a version 1 file and upgrades it to 2', () => {
+    const plays = [play('a'), play('b', { name: 'Other' })];
+    const r = parsePlaybook(JSON.stringify({ ...emptyPlaybook(), schemaVersion: 1, plays }));
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.playbook.schemaVersion).toBe(2);
+      expect(r.playbook.plays).toEqual(plays);
+    }
+  });
+  test('opens version 3 read-only', () => {
+    const r = parsePlaybook(JSON.stringify({ ...emptyPlaybook(), schemaVersion: 3 }));
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.readOnly).toBe(true);
