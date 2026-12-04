@@ -1,21 +1,25 @@
 import { describe, expect, test } from 'vitest';
 import { parseCall, type CallFields } from '../src/core/call';
 import {
+  addExchange,
   appendMotionPoint,
   appendRoutePoint,
   clearMotion,
   clearRoute,
   freezePlay,
+  moveExchangeOrder,
   moveMotionPoint,
+  removeExchange,
   removeMotionPoint,
   removeRoutePoint,
   setCarrier,
   setRouteEnd,
+  updateExchange,
 } from '../src/core/draw';
 import { clampRoutePoint } from '../src/core/edit';
 import { buildPaths } from '../src/core/geometry';
 import { createPlay, playCall } from '../src/core/play';
-import type { Id, Play } from '../src/types';
+import type { Exchange, Id, Play } from '../src/types';
 
 const call = (text: string): CallFields => {
   const r = parseCall(text);
@@ -402,5 +406,145 @@ describe('clearMotion', () => {
   test('clears a preset motion too', () => {
     const p = createPlay('p001', call('Trips Left – Jet – Flood – C Wheel'));
     expect(clearMotion(p)).not.toHaveProperty('motion');
+  });
+});
+
+/** A drawn play with no exchanges. */
+const bare = (): Play => ({ ...drawn('Deuce Right – Mesh'), exchanges: [] });
+/** A drawn play with three handoffs: #1 Q at (0,-1), #2 X at (1,-2), #3 Y at (2,-3). */
+const three = (): Play =>
+  addExchange(addExchange(addExchange(bare(), { x: 0, y: -1 }, 'Q'), { x: 1, y: -2 }, 'X'), { x: 2, y: -3 }, 'Y');
+const seq = (p: Play) => p.exchanges.map((e) => [e.order, e.from]);
+
+describe('addExchange', () => {
+  test('adds a handoff with no receiver and the next order', () => {
+    const p = addExchange(bare(), { x: 1, y: -2 }, 'Q');
+    expect(p.exchanges).toEqual([{ type: 'handoff', from: 'Q', to: null, at: { x: 1, y: -2 }, order: 1 }]);
+    const q = addExchange(p, { x: 3, y: -1 }, 'X');
+    expect(q.exchanges[1]).toEqual({ type: 'handoff', from: 'X', to: null, at: { x: 3, y: -1 }, order: 2 });
+    expect(buildPaths(q).exchanges).toHaveLength(2);
+  });
+
+  test('order is the highest order + 1', () => {
+    const p: Play = { ...bare(), exchanges: [{ type: 'fake', from: 'Q', to: 'X', at: { x: 0, y: -1 }, order: 4 }] };
+    expect(addExchange(p, { x: 0, y: -2 }, 'Q').exchanges[1]!.order).toBe(5);
+  });
+
+  test('the point is clamped like a route point, rounded to 0.1, no −0', () => {
+    const p = bare();
+    expect(addExchange(p, { x: 30, y: 100 }, 'Q').exchanges[0]!.at).toEqual(clampRoutePoint({ x: 30, y: 100 }));
+    expect(addExchange(p, { x: 1.04, y: -2.06 }, 'Q').exchanges[0]!.at).toEqual({ x: 1, y: -2.1 });
+    const z = addExchange(p, { x: -0.01, y: -0.01 }, 'Q').exchanges[0]!.at;
+    expect(Object.is(z.x, 0) && Object.is(z.y, 0)).toBe(true);
+  });
+
+  test('does not mutate the play', () => {
+    const p = three();
+    const copy = JSON.parse(JSON.stringify(p));
+    addExchange(p, { x: 0, y: -1 }, 'Z');
+    expect(p).toEqual(copy);
+  });
+});
+
+describe('updateExchange', () => {
+  test('patches type, from, to and at of the exchange with that order', () => {
+    const p = three();
+    const q = updateExchange(p, 2, { type: 'backward', from: 'Q', to: 'Z', at: { x: -4, y: -3 } });
+    expect(q.exchanges[1]).toEqual({ type: 'backward', from: 'Q', to: 'Z', at: { x: -4, y: -3 }, order: 2 });
+    expect(q.exchanges[0]).toEqual(p.exchanges[0]);
+    expect(q.exchanges[2]).toEqual(p.exchanges[2]);
+  });
+
+  test('to can be set back to null; only the patched keys change', () => {
+    const p = updateExchange(three(), 1, { to: 'X' });
+    expect(p.exchanges[0]).toEqual({ type: 'handoff', from: 'Q', to: 'X', at: { x: 0, y: -1 }, order: 1 });
+    expect(updateExchange(p, 1, { to: null }).exchanges[0]!.to).toBeNull();
+  });
+
+  test('a new point is clamped like a route point', () => {
+    expect(updateExchange(three(), 3, { at: { x: -40, y: 2.04 } }).exchanges[2]!.at).toEqual({ x: -12, y: 2 });
+  });
+
+  test('unknown order or no change: unchanged', () => {
+    const p = three();
+    expect(updateExchange(p, 0, { type: 'fake' })).toBe(p);
+    expect(updateExchange(p, 4, { type: 'fake' })).toBe(p);
+    expect(updateExchange(p, 1, {})).toBe(p);
+    expect(updateExchange(p, 1, { type: 'handoff', from: 'Q', to: null, at: { x: 0, y: -1 } })).toBe(p);
+  });
+
+  test('does not mutate the play', () => {
+    const p = three();
+    const copy = JSON.parse(JSON.stringify(p));
+    updateExchange(p, 2, { type: 'forward', to: 'Z', at: { x: 5, y: 5 } });
+    expect(p).toEqual(copy);
+  });
+});
+
+describe('removeExchange', () => {
+  test('removing #1 of three renumbers to 1, 2', () => {
+    const p = removeExchange(three(), 1);
+    expect(seq(p)).toEqual([[1, 'X'], [2, 'Y']]);
+  });
+
+  test('removing the middle or last keeps the sequence', () => {
+    expect(seq(removeExchange(three(), 2))).toEqual([[1, 'Q'], [2, 'Y']]);
+    expect(seq(removeExchange(three(), 3))).toEqual([[1, 'Q'], [2, 'X']]);
+    expect(removeExchange(addExchange(bare(), { x: 0, y: -1 }, 'Q'), 1).exchanges).toEqual([]);
+  });
+
+  test('the remaining exchanges are kept sorted by order', () => {
+    const ex = (from: Id, order: number): Exchange => ({ type: 'handoff', from, to: null, at: { x: 0, y: -1 }, order });
+    const p: Play = { ...bare(), exchanges: [ex('Y', 3), ex('Q', 1), ex('X', 2)] };
+    expect(seq(removeExchange(p, 2))).toEqual([[1, 'Q'], [2, 'Y']]);
+  });
+
+  test('unknown order: unchanged', () => {
+    const p = three();
+    expect(removeExchange(p, 0)).toBe(p);
+    expect(removeExchange(p, 4)).toBe(p);
+    const b = bare();
+    expect(removeExchange(b, 1)).toBe(b);
+  });
+
+  test('does not mutate the play', () => {
+    const p = three();
+    const copy = JSON.parse(JSON.stringify(p));
+    removeExchange(p, 1);
+    expect(p).toEqual(copy);
+  });
+});
+
+describe('moveExchangeOrder', () => {
+  test('moves an exchange later; the ones in between move up', () => {
+    expect(seq(moveExchangeOrder(three(), 1, 3))).toEqual([[1, 'X'], [2, 'Y'], [3, 'Q']]);
+    expect(seq(moveExchangeOrder(three(), 1, 2))).toEqual([[1, 'X'], [2, 'Q'], [3, 'Y']]);
+  });
+
+  test('moves an exchange earlier; the ones in between move down', () => {
+    expect(seq(moveExchangeOrder(three(), 3, 1))).toEqual([[1, 'Y'], [2, 'Q'], [3, 'X']]);
+    expect(seq(moveExchangeOrder(three(), 3, 2))).toEqual([[1, 'Q'], [2, 'Y'], [3, 'X']]);
+  });
+
+  test('only the order changes', () => {
+    const p = three();
+    const q = moveExchangeOrder(p, 1, 3);
+    expect(q.exchanges[2]).toEqual({ ...p.exchanges[0], order: 3 });
+  });
+
+  test('same position, unknown order or target out of 1..n: unchanged', () => {
+    const p = three();
+    expect(moveExchangeOrder(p, 2, 2)).toBe(p);
+    expect(moveExchangeOrder(p, 4, 1)).toBe(p);
+    expect(moveExchangeOrder(p, 1, 0)).toBe(p);
+    expect(moveExchangeOrder(p, 1, 4)).toBe(p);
+    expect(moveExchangeOrder(p, 1, 1.5)).toBe(p);
+  });
+
+  test('does not mutate the play', () => {
+    const p = three();
+    const copy = JSON.parse(JSON.stringify(p));
+    moveExchangeOrder(p, 1, 3);
+    expect(p).toEqual(copy);
   });
 });

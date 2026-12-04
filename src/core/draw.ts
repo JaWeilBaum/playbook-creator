@@ -2,7 +2,7 @@ import { clampBehindLine, clampRoutePoint } from './edit';
 import { buildPaths } from './geometry';
 import { isDrawn, playCall } from './play';
 import { isCarrierRoute } from './runs';
-import type { Assignment, Id, Play, Pt } from '../types';
+import type { Assignment, Exchange, Id, Play, Pt } from '../types';
 
 /**
  * Freeze a generated play (concept, digits, run) into a drawn play that looks the same:
@@ -123,4 +123,51 @@ export function removeMotionPoint(play: Play, index: number): Play {
 /** Remove the motion (drawn or preset). */
 export function clearMotion(play: Play): Play {
   return play.motion ? noMotion(play) : play;
+}
+
+/** The exchanges sorted by order and renumbered 1..n (copies; the input is not touched). */
+const renumber = (list: Exchange[]): Exchange[] => list.map((e, i) => ({ ...e, order: i + 1 }));
+const byOrder = (play: Play): Exchange[] => [...play.exchanges].sort((a, b) => a.order - b.order);
+
+/** Add a handoff from `from` at `at` (clamped like a route point), with no receiver yet, as the last exchange. */
+export function addExchange(play: Play, at: Pt, from: Id, d = 25): Play {
+  const order = play.exchanges.reduce((m, e) => Math.max(m, e.order), 0) + 1;
+  return { ...play, exchanges: [...play.exchanges, { type: 'handoff', from, to: null, at: clampRoutePoint(at, d), order }] };
+}
+
+/** Change the type, passer, receiver or point (clamped like a route point) of the exchange with that order. */
+export function updateExchange(
+  play: Play,
+  order: number,
+  patch: Partial<Pick<Exchange, 'type' | 'from' | 'to' | 'at'>>,
+  d = 25,
+): Play {
+  const i = play.exchanges.findIndex((e) => e.order === order);
+  if (i < 0) return play;
+  const old = play.exchanges[i]!;
+  const next: Exchange = { ...old };
+  if (patch.type !== undefined) next.type = patch.type;
+  if (patch.from !== undefined) next.from = patch.from;
+  if (patch.to !== undefined) next.to = patch.to;
+  if (patch.at !== undefined) next.at = clampRoutePoint(patch.at, d);
+  const same = next.type === old.type && next.from === old.from && next.to === old.to
+    && next.at.x === old.at.x && next.at.y === old.at.y;
+  if (same) return play;
+  return { ...play, exchanges: play.exchanges.map((e, j) => (j === i ? next : e)) };
+}
+
+/** Remove the exchange with that order; the rest keep their sequence, renumbered 1..n. */
+export function removeExchange(play: Play, order: number): Play {
+  if (!play.exchanges.some((e) => e.order === order)) return play;
+  return { ...play, exchanges: renumber(byOrder(play).filter((e) => e.order !== order)) };
+}
+
+/** Move the exchange with that order to position `to` (1..n); the others shift, all renumbered 1..n. */
+export function moveExchangeOrder(play: Play, order: number, to: number): Play {
+  const list = byOrder(play);
+  const from = list.findIndex((e) => e.order === order);
+  if (from < 0 || !Number.isInteger(to) || to < 1 || to > list.length || to === from + 1) return play;
+  const [moved] = list.splice(from, 1);
+  list.splice(to - 1, 0, moved!);
+  return { ...play, exchanges: renumber(list) };
 }
