@@ -15,7 +15,7 @@ import { isDrawn } from '@/core/play';
 import { applyHotRule } from '@/core/hot';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { t, type TextKey } from '@/i18n/en';
-import type { Pt } from '@/types';
+import type { Id, Pt } from '@/types';
 import {
   beginEdit, designer, endEdit, flip, newPlay, redo, resetRoutes, savePlay, select, setBlitz, setPlay, setSpot, setTool, undo, useDesigner,
   type Blitz, type Tool,
@@ -138,6 +138,12 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
     const sel = designer().selected;
     if (sel) setPlay((p) => appendRoutePoint(p, sel.player, to, spot));
   };
+  // Handles sit above the field: a tap on the selected route's handle adds a point there; another route's handle picks its player.
+  const routePointTap = (player: Id, _index: number, to: Pt) => {
+    if (designer().selected?.player === player) appendPoint(to);
+    else select({ player });
+  };
+  const hint: TextKey = tool === 'route' ? 'designer.routeHint' : tool === 'move' ? 'designer.dragHint' : 'designer.otherToolHint';
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pb-3">
       {/* As large as fits, keeping the field's aspect ratio. */}
@@ -147,7 +153,7 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
             players={geometry.players} d={spot} geometry={geometry} progression={play.read.progression}
             onPointMove={move || route ? (player, index, to) => setPlay((p) => moveRoutePoint(p, player, index, to, spot)) : undefined}
             onPlayerMove={move ? (player, to) => setPlay((p) => movePlayer(p, player, to)) : undefined}
-            onPointTap={move && drawn ? (player, index) => select({ player, index }) : undefined}
+            onPointTap={move && drawn ? (player, index) => select({ player, index }) : route ? routePointTap : undefined}
             onPlayerTap={route ? (player) => select({ player }) : undefined}
             onFieldTap={route ? appendPoint : move && drawn ? () => select(undefined) : undefined}
             selected={drawn ? selected : undefined}
@@ -159,7 +165,7 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
           )}
         </div>
       </div>
-      <p className="text-center text-xs text-muted-foreground">{t(tool === 'route' ? 'designer.routeHint' : 'designer.dragHint')}</p>
+      <p className="text-center text-xs text-muted-foreground">{t(hint)}</p>
     </div>
   );
 }

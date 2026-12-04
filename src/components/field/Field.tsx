@@ -33,8 +33,8 @@ export interface FieldProps {
   onFieldTap?: (to: Pt) => void;
   /** A tap on a player circle (any player, Q too). */
   onPlayerTap?: (id: Id) => void;
-  /** A tap on a route point handle. */
-  onPointTap?: (player: Id, index: number) => void;
+  /** A tap on a route point handle; `to` is where it was tapped, in field yards. */
+  onPointTap?: (player: Id, index: number, to: Pt) => void;
   /** The selected player gets a ring; a selected route point's handle is filled. */
   selected?: { player: Id; index?: number };
   /** The QB circle stays put (default). Drawn plays pass `false`, so the QB can be moved too. */
@@ -175,6 +175,7 @@ export function Field(props: FieldProps) {
     return {
       onPointerDown: (e: ReactPointerEvent<SVGElement>) => {
         e.preventDefault();
+        if (press.current) return; // one pointer at a time: a second finger starts nothing
         e.currentTarget.setPointerCapture(e.pointerId);
         press.current = { ...target, pointerId: e.pointerId, start: toField(e.clientX, e.clientY), moved: false, dragging: movable };
         if (movable) props.onDragStart?.();
@@ -197,7 +198,7 @@ export function Field(props: FieldProps) {
         if (cur.moved) return;
         if (target.player === undefined) { if (cur.start) props.onFieldTap?.(cur.start); }
         else if (target.index === undefined) props.onPlayerTap?.(target.player);
-        else props.onPointTap?.(target.player, target.index);
+        else if (cur.start) props.onPointTap?.(target.player, target.index, cur.start);
       },
       onPointerCancel: (e: ReactPointerEvent<SVGElement>) => { if (mine(e)) { release(e); finish(); } },
       onLostPointerCapture: (e: ReactPointerEvent<SVGElement>) => { if (mine(e)) finish(); },

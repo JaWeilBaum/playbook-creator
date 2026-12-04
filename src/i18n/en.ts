@@ -111,6 +111,7 @@ export const en = {
   'formation.error.reserved': 'That word is already used in calls.',
   'formation.error.taken': 'This playbook already has a formation with that name.',
   'designer.dragHint': 'Drag a player or the circles on a route to change them.',
+  'designer.otherToolHint': 'Choose Move to drag players or Route to draw routes.',
   'designer.routeHint': 'Tap a player, then tap the field to add route points.',
   'designer.tool': 'Tool',
   'designer.tool.move': 'Move',

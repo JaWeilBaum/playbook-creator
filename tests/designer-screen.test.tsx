@@ -586,3 +586,63 @@ test('Move tool: tapping a route handle selects it', async () => {
   await user.click(screen.getByRole('button', { name: 'Undo' }));
   expect(designer().play.source.kind).not.toBe('custom');
 });
+
+test('a second finger during a drag starts nothing, and undo still works afterwards', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  await user.click(within(screen.getByRole('radiogroup', { name: 'Tool' })).getByRole('radio', { name: 'Route' }));
+  identityCtm();
+  fireEvent.pointerDown(svg().querySelector('g[data-player="Z"] circle')!, { pointerId: 9, clientX: 10, clientY: 0 });
+  fireEvent.pointerUp(svg().querySelector('g[data-player="Z"] circle')!, { pointerId: 9, clientX: 10, clientY: 0 });
+  const zLen = () => designer().play.assignments.find((a) => a.player === 'Z')!.custom!.length;
+  const before = zLen();
+  const handle = svg().querySelector('.handle[data-player="X"][data-index="1"]')!;
+  const hx = Number(handle.getAttribute('cx'));
+  const hy = Number(handle.getAttribute('cy'));
+  fireEvent.pointerDown(handle, { pointerId: 1, clientX: hx, clientY: hy });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: hx + 2, clientY: hy });
+  const field = svg().querySelector('[data-field-hit]')!;
+  fireEvent.pointerDown(field, { pointerId: 2, clientX: 4, clientY: -14 });
+  fireEvent.pointerUp(field, { pointerId: 2, clientX: 4, clientY: -14 });
+  expect(zLen()).toBe(before); // the second finger added nothing
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: hx + 2, clientY: hy });
+  const moved = designer().play;
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play).not.toBe(moved); // the drag is one undo step: the edit was closed
+  expect(designer().play.assignments.find((a) => a.player === 'X')!.custom![0]!.x).toBe(hx);
+});
+
+test('Route tool: a tap on a handle of the selected route adds a point there; another route selects its player', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  await user.click(within(screen.getByRole('radiogroup', { name: 'Tool' })).getByRole('radio', { name: 'Route' }));
+  identityCtm();
+  const tap = (el: Element, x: number, y: number) => {
+    fireEvent.pointerDown(el, { pointerId: 1, clientX: x, clientY: y });
+    fireEvent.pointerUp(el, { pointerId: 1, clientX: x, clientY: y });
+  };
+  tap(svg().querySelector('g[data-player="Z"] circle')!, 10, 0);
+  const z = () => designer().play.assignments.find((a) => a.player === 'Z')!.custom!;
+  const n = z().length;
+  const last = svg().querySelector(`.handle[data-player="Z"][data-index="${n}"]`)!;
+  const x = Number(last.getAttribute('cx')) - 0.5;
+  const y = Number(last.getAttribute('cy'));
+  tap(last, x, y);
+  expect(z()).toHaveLength(n + 1);
+  expect(z().at(-1)).toEqual({ x, y: -y });
+  const xHandle = svg().querySelector('.handle[data-player="X"][data-index="1"]')!;
+  tap(xHandle, Number(xHandle.getAttribute('cx')), Number(xHandle.getAttribute('cy')));
+  expect(designer().selected).toEqual({ player: 'X' });
+  expect(z()).toHaveLength(n + 1);
+});
+
+test('Motion and Exchange tools show a neutral hint', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  expect(screen.getByText('Drag a player or the circles on a route to change them.')).toBeInTheDocument();
+  for (const name of ['Motion', 'Exchange']) {
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Tool' })).getByRole('radio', { name }));
+    expect(screen.queryByText('Drag a player or the circles on a route to change them.')).toBeNull();
+    expect(screen.getByText('Choose Move to drag players or Route to draw routes.')).toBeInTheDocument();
+  }
+});

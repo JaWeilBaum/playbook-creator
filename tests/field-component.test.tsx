@@ -303,7 +303,7 @@ describe('<Field> tapping', () => {
     fireEvent.pointerDown(handle, { pointerId: 1, clientX: -6, clientY: -12 });
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: -6.1, clientY: -12 });
     fireEvent.pointerUp(handle, { pointerId: 1, clientX: -6.1, clientY: -12 });
-    expect(onPointTap).toHaveBeenCalledWith('X', 2);
+    expect(onPointTap).toHaveBeenCalledWith('X', 2, { x: -6, y: 12 });
     expect(onPointMove).not.toHaveBeenCalled();
     expect(onDragEnd).toHaveBeenCalledTimes(1);
     onPointTap.mockClear();
@@ -354,6 +354,31 @@ describe('<Field> drags that lose their handle', () => {
     fireEvent.lostPointerCapture(z, { pointerId: 1 });
     expect(onDragEnd).toHaveBeenCalledTimes(1);
     fireEvent.pointerUp(z, { pointerId: 1 });
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('<Field> one pointer at a time', () => {
+  test('a second pointer is ignored while a drag is open; the drag still ends once', () => {
+    const onDragEnd = vi.fn();
+    const onDragStart = vi.fn();
+    const onFieldTap = vi.fn();
+    const onPointMove = vi.fn();
+    const { container } = render(
+      <Field players={players} d={25} geometry={geometry} onPointMove={onPointMove} onDragStart={onDragStart} onDragEnd={onDragEnd} onFieldTap={onFieldTap} />,
+    );
+    identityCtm(container.querySelector('svg')!);
+    const handle = container.querySelector('.handle[data-player="X"][data-index="1"]')!;
+    const field = container.querySelector('[data-field-hit]')!;
+    fireEvent.pointerDown(handle, { pointerId: 1, clientX: -10, clientY: -10 });
+    fireEvent.pointerDown(field, { pointerId: 2, clientX: 3, clientY: -7 });
+    fireEvent.pointerUp(field, { pointerId: 2, clientX: 3, clientY: -7 });
+    expect(onFieldTap).not.toHaveBeenCalled();
+    expect(onDragEnd).not.toHaveBeenCalled();
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: -8, clientY: -12 });
+    expect(onPointMove).toHaveBeenLastCalledWith('X', 1, { x: -8, y: 12 });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: -8, clientY: -12 });
+    expect(onDragStart).toHaveBeenCalledTimes(1);
     expect(onDragEnd).toHaveBeenCalledTimes(1);
   });
 });
