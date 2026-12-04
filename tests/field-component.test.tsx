@@ -506,3 +506,73 @@ describe('<Field> motion handles', () => {
     expect(onDragEnd).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('<Field> exchange markers', () => {
+  const two: PlayGeometry = {
+    ...geometry,
+    exchanges: [
+      { type: 'handoff', from: 'Q', to: 'C', at: { x: 0, y: -3 }, order: 1 },
+      { type: 'forward', from: 'C', to: 'X', at: { x: -4, y: 2 }, order: 2 },
+    ],
+  };
+  const marker = (c: HTMLElement, order: number) => c.querySelector(`[data-exchange="${order}"]`)!;
+
+  test('draggable only with onExchangeMove (not read-only); they keep their letter and text', () => {
+    const { container, rerender } = render(<Field players={players} d={25} geometry={two} />);
+    expect(marker(container, 1).getAttribute('style') ?? '').not.toMatch(/grab/);
+    rerender(<Field players={players} d={25} geometry={two} onExchangeMove={() => {}} onFieldTap={() => {}} />);
+    const g = marker(container, 2);
+    expect(g.getAttribute('style')).toMatch(/grab/);
+    expect(g.closest('[pointer-events="none"]')).toBeNull(); // above the field hit area, pressable
+    expect(g.querySelector('text')!.textContent).toBe('F');
+    expect(g.querySelector('title')!.textContent).toBe('2. Forward pass C → X');
+    rerender(<Field players={players} d={25} geometry={two} onExchangeMove={() => {}} readOnly />);
+    expect(marker(container, 2).getAttribute('style') ?? '').not.toMatch(/grab/);
+  });
+
+  test('dragging a marker reports its order and field coordinates, as one drag; it never taps the field', () => {
+    const onExchangeMove = vi.fn();
+    const onDragStart = vi.fn();
+    const onDragEnd = vi.fn();
+    const onFieldTap = vi.fn();
+    const { container } = render(
+      <Field players={players} d={25} geometry={two} onExchangeMove={onExchangeMove} onDragStart={onDragStart} onDragEnd={onDragEnd} onFieldTap={onFieldTap} />,
+    );
+    identityCtm(container.querySelector('svg')!);
+    const g = marker(container, 2);
+    fireEvent.pointerDown(g, { pointerId: 1, clientX: -4, clientY: -2 });
+    expect(onDragStart).toHaveBeenCalledTimes(1);
+    fireEvent.pointerMove(g, { pointerId: 1, clientX: -6, clientY: -5 });
+    expect(onExchangeMove).toHaveBeenLastCalledWith(2, { x: -6, y: 5 });
+    fireEvent.pointerUp(g, { pointerId: 1, clientX: -6, clientY: -5 });
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(g, { pointerId: 2, clientX: -4, clientY: -2 });
+    fireEvent.pointerUp(g, { pointerId: 2, clientX: -4, clientY: -2 });
+    expect(onFieldTap).not.toHaveBeenCalled();
+    expect(onExchangeMove).toHaveBeenCalledTimes(1);
+  });
+
+  test('a marker drag ends when markers stop being draggable', () => {
+    const onDragEnd = vi.fn();
+    const { container, rerender } = render(<Field players={players} d={25} geometry={two} onExchangeMove={() => {}} onDragEnd={onDragEnd} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(marker(container, 1), { pointerId: 1, clientX: 0, clientY: 3 });
+    rerender(<Field players={players} d={25} geometry={two} onDragEnd={onDragEnd} />);
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+
+  test('a press on a marker whose exchange is removed does not get stuck', () => {
+    const onDragEnd = vi.fn();
+    const onExchangeMove = vi.fn();
+    const { container, rerender } = render(<Field players={players} d={25} geometry={two} onExchangeMove={onExchangeMove} onDragEnd={onDragEnd} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(marker(container, 2), { pointerId: 1, clientX: -4, clientY: -2 });
+    const one = { ...two, exchanges: two.exchanges.slice(0, 1) };
+    rerender(<Field players={players} d={25} geometry={one} onExchangeMove={onExchangeMove} onDragEnd={onDragEnd} />);
+    expect(onDragEnd).toHaveBeenCalledTimes(1); // the release never arrives
+    const g = marker(container, 1);
+    fireEvent.pointerDown(g, { pointerId: 2, clientX: 0, clientY: 3 });
+    fireEvent.pointerMove(g, { pointerId: 2, clientX: 1, clientY: 3 });
+    expect(onExchangeMove).toHaveBeenCalledWith(1, { x: 1, y: -3 });
+  });
+});

@@ -637,16 +637,15 @@ test('Route tool: a tap on a handle of the selected route adds a point there; an
   expect(z()).toHaveLength(n + 1);
 });
 
-test('the Motion tool has its own hint; Exchange shows the neutral one', async () => {
+test('the Motion and Exchange tools have their own hints', async () => {
   const { user } = open();
   await pick(user, 'Play type', 'Draw');
   expect(screen.getByText('Drag a player or the circles on a route to change them.')).toBeInTheDocument();
   await user.click(within(screen.getByRole('radiogroup', { name: 'Tool' })).getByRole('radio', { name: 'Motion' }));
   expect(screen.getByText('Tap a player, then tap the field behind the line to draw its motion.')).toBeInTheDocument();
-  expect(screen.queryByText('Choose Move to drag players or Route to draw routes.')).toBeNull();
   await user.click(within(screen.getByRole('radiogroup', { name: 'Tool' })).getByRole('radio', { name: 'Exchange' }));
-  expect(screen.queryByText('Drag a player or the circles on a route to change them.')).toBeNull();
-  expect(screen.getByText('Choose Move to drag players or Route to draw routes.')).toBeInTheDocument();
+  expect(screen.queryByText('Tap a player, then tap the field behind the line to draw its motion.')).toBeNull();
+  expect(screen.getByText('Tap the field to add an exchange from the selected player (or Q). Drag a marker to move it.')).toBeInTheDocument();
 });
 
 const tapAt = (el: Element, x: number, y: number) => {
@@ -811,4 +810,98 @@ test('Clear route removes the route', async () => {
   expect(svg().querySelector('path[data-route="Z"]')).toBeNull();
   expect(within(drawPanel()).getByRole('button', { name: 'Clear route' })).toBeDisabled();
   expect(within(drawPanel()).getByRole('button', { name: 'Remove last point' })).toBeDisabled();
+});
+
+const exchangeTool = (user: User) => user.click(within(screen.getByRole('radiogroup', { name: 'Tool' })).getByRole('radio', { name: 'Exchange' }));
+const exchangesPanel = () => screen.getByRole('region', { name: 'Exchanges' });
+const marker = (order: number) => svg().querySelector(`[data-exchange="${order}"]`)!;
+
+test('Exchange tool: tap the field adds exchange #1 from Q; with a player selected, from that player', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  await exchangeTool(user);
+  identityCtm();
+  expect(designer().play.exchanges).toEqual([]);
+  tapAt(svg().querySelector('[data-field-hit]')!, 1, 2);
+  expect(designer().play.exchanges).toEqual([{ type: 'handoff', from: 'Q', to: null, at: { x: 1, y: -2 }, order: 1 }]);
+  expect(marker(1).querySelector('text')!.textContent).toBe('H');
+  tapAt(playerCircle('Y'), playerX('Y'), 0);
+  expect(designer().selected).toEqual({ player: 'Y' });
+  tapAt(svg().querySelector('[data-field-hit]')!, 4, -6);
+  expect(designer().play.exchanges[1]).toEqual({ type: 'handoff', from: 'Y', to: null, at: { x: 4, y: 6 }, order: 2 });
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.exchanges).toHaveLength(1);
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.exchanges).toEqual([]);
+});
+
+test('exchange markers drag in the Move and Exchange tools, one undo step per drag', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  act(() => setPlay((p) => ({ ...p, exchanges: [{ type: 'handoff', from: 'Q', to: 'C', at: { x: 0, y: -3 }, order: 1 }] })));
+  identityCtm();
+  const m = marker(1);
+  fireEvent.pointerDown(m, { pointerId: 1, clientX: 0, clientY: 3 });
+  fireEvent.pointerMove(m, { pointerId: 1, clientX: 1, clientY: 3 });
+  fireEvent.pointerMove(m, { pointerId: 1, clientX: 2, clientY: 4 });
+  fireEvent.pointerUp(m, { pointerId: 1, clientX: 2, clientY: 4 });
+  expect(designer().play.exchanges[0]!.at).toEqual({ x: 2, y: -4 });
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.exchanges[0]!.at).toEqual({ x: 0, y: -3 });
+  await exchangeTool(user);
+  drag(marker(1), -1, 2);
+  expect(designer().play.exchanges).toHaveLength(1); // a drag adds nothing
+  expect(designer().play.exchanges[0]!.at).toEqual({ x: -1, y: -2 });
+  await motionTool(user);
+  expect(marker(1).getAttribute('style') ?? '').not.toMatch(/grab/); // not draggable in the Motion tool
+});
+
+test('the Exchanges panel edits type, from and to; changing the type updates the marker label', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  expect(within(exchangesPanel()).getByText('No exchanges yet. Choose Exchange and tap the field.')).toBeInTheDocument();
+  act(() => setPlay((p) => ({ ...p, exchanges: [{ type: 'handoff', from: 'Q', to: null, at: { x: 0, y: -3 }, order: 1 }] })));
+  expect(designer().selected).toBeUndefined(); // listed without a selected player
+  expect(within(exchangesPanel()).getByRole('heading', { name: 'Exchanges' })).toBeInTheDocument();
+  expect(select('Exchange 1: type')).toHaveTextContent('Handoff');
+  expect(select('Exchange 1: to')).toHaveTextContent('None');
+  await pick(user, 'Exchange 1: type', 'Fake');
+  expect(designer().play.exchanges[0]!.type).toBe('fake');
+  expect(marker(1).querySelector('text')!.textContent).toBe('K');
+  await pick(user, 'Exchange 1: type', 'Backward pass');
+  expect(marker(1).querySelector('text')!.textContent).toBe('B');
+  await pick(user, 'Exchange 1: from', 'C');
+  await pick(user, 'Exchange 1: to', 'Z');
+  expect(designer().play.exchanges[0]).toMatchObject({ type: 'backward', from: 'C', to: 'Z' });
+  await pick(user, 'Exchange 1: to', 'None');
+  expect(designer().play.exchanges[0]!.to).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.exchanges[0]!.to).toBe('Z');
+});
+
+test('the Exchanges panel reorders and deletes; deleting renumbers', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  act(() => setPlay((p) => ({
+    ...p,
+    exchanges: [
+      { type: 'handoff', from: 'Q', to: 'C', at: { x: 0, y: -3 }, order: 1 },
+      { type: 'backward', from: 'C', to: 'X', at: { x: -2, y: -1 }, order: 2 },
+      { type: 'forward', from: 'X', to: 'Z', at: { x: -4, y: 0 }, order: 3 },
+    ],
+  })));
+  const panel = () => within(exchangesPanel());
+  expect(panel().getByRole('button', { name: 'Move exchange 1 up' })).toBeDisabled();
+  expect(panel().getByRole('button', { name: 'Move exchange 3 down' })).toBeDisabled();
+  await user.click(panel().getByRole('button', { name: 'Move exchange 3 up' }));
+  expect(designer().play.exchanges.map((e) => [e.order, e.type])).toEqual([[1, 'handoff'], [2, 'forward'], [3, 'backward']]);
+  await user.click(panel().getByRole('button', { name: 'Move exchange 1 down' }));
+  expect(designer().play.exchanges.map((e) => [e.order, e.type])).toEqual([[1, 'forward'], [2, 'handoff'], [3, 'backward']]);
+  await user.click(panel().getByRole('button', { name: 'Delete exchange 1' }));
+  expect(designer().play.exchanges.map((e) => [e.order, e.type])).toEqual([[1, 'handoff'], [2, 'backward']]);
+  expect(marker(3)).toBeNull();
+  expect(marker(2).querySelector('text')!.textContent).toBe('B');
+  expect(panel().queryByRole('button', { name: 'Delete exchange 3' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.exchanges).toHaveLength(3);
 });

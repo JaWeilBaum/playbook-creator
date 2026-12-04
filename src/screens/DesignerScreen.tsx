@@ -7,7 +7,7 @@ import { useSessionContext } from '@/components/SessionProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { appendMotionPoint, appendRoutePoint, moveMotionPoint } from '@/core/draw';
+import { addExchange, appendMotionPoint, appendRoutePoint, moveMotionPoint, updateExchange } from '@/core/draw';
 import { isCustom, movePlayer, moveRoutePoint } from '@/core/edit';
 import { fieldView } from '@/core/fieldDraw';
 import { buildPaths } from '@/core/geometry';
@@ -31,7 +31,7 @@ const BLITZ: Blitz[] = ['off', 'L', 'R', 'both'];
 const TOOLS: Tool[] = ['move', 'route', 'motion', 'exchange'];
 /** The hint under the field for each tool. */
 const HINTS: Record<Tool, TextKey> = {
-  move: 'designer.dragHint', route: 'designer.routeHint', motion: 'designer.motionHint', exchange: 'designer.otherToolHint',
+  move: 'designer.dragHint', route: 'designer.routeHint', motion: 'designer.motionHint', exchange: 'designer.exchangeHint',
 };
 /** Below this width the side panels move into sheets, so the field gets the room. */
 const WIDE = '(min-width: 1024px)';
@@ -140,6 +140,9 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
   const move = editable && tool === 'move';
   const route = editable && tool === 'route';
   const motion = editable && tool === 'motion';
+  const exchange = editable && tool === 'exchange';
+  // Exchange tool: a tap on the field adds an exchange there, from the selected player (Q when none is selected).
+  const addExchangeAt = (at: Pt) => setPlay((p) => addExchange(p, at, designer().selected?.player ?? 'Q', spot));
   const appendPoint = (to: Pt) => {
     const sel = designer().selected;
     if (sel) setPlay((p) => appendRoutePoint(p, sel.player, to, spot));
@@ -173,10 +176,11 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
             onPointMove={move || route ? (player, index, to) => setPlay((p) => moveRoutePoint(p, player, index, to, spot)) : undefined}
             onMotionPointMove={(move && drawn) || motion ? (index, to) => setPlay((p) => moveMotionPoint(p, index, to)) : undefined}
             onMotionPointTap={motion ? motionPointTap : undefined}
+            onExchangeMove={(move && drawn) || exchange ? (order, at) => setPlay((p) => updateExchange(p, order, { at }, spot)) : undefined}
             onPlayerMove={move ? (player, to) => setPlay((p) => movePlayer(p, player, to)) : undefined}
             onPointTap={move && drawn ? (player, index) => select({ player, index }) : route ? routePointTap : undefined}
-            onPlayerTap={route ? (player) => select({ player }) : motion ? motionPlayerTap : undefined}
-            onFieldTap={route ? appendPoint : motion ? appendMotion : move && drawn ? () => select(undefined) : undefined}
+            onPlayerTap={route || exchange ? (player) => select({ player }) : motion ? motionPlayerTap : undefined}
+            onFieldTap={route ? appendPoint : motion ? appendMotion : exchange ? addExchangeAt : move && drawn ? () => select(undefined) : undefined}
             selected={drawn ? selected : undefined}
             onDragStart={beginEdit} onDragEnd={endEdit} lockQ={!drawn}
             className="h-auto w-full rounded-lg border shadow-sm"

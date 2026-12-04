@@ -1,16 +1,27 @@
 import { useEffect, useId, useMemo } from 'react';
-import { Eraser, Trash2, Undo } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eraser, Trash2, Undo } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { clearMotion, clearRoute, removeMotionPoint, removeRoutePoint, setCarrier, setRouteEnd } from '@/core/draw';
+import {
+  clearMotion, clearRoute, moveExchangeOrder, removeExchange, removeMotionPoint, removeRoutePoint, setCarrier, setRouteEnd, updateExchange,
+} from '@/core/draw';
 import { buildPaths } from '@/core/geometry';
-import { t } from '@/i18n/en';
+import { t, type TextKey } from '@/i18n/en';
+import type { Exchange, Id } from '@/types';
 import { designer, select, setPlay, useDesigner } from '@/state/designer';
-import { GroupHeading } from './controls';
+import { GroupHeading, SelectField } from './controls';
 
 const ENDS = ['arrow', 'stop'] as const;
+const IDS: Id[] = ['Q', 'C', 'X', 'Y', 'Z'];
+const TYPES: Exchange['type'][] = ['handoff', 'fake', 'backward', 'forward'];
+const TYPE_OPTIONS = TYPES.map((k) => [k, t(`exchange.${k}`)] as const);
+const FROM_OPTIONS = IDS.map((id) => [id, id] as const);
+const TO_OPTIONS: (readonly [string, string])[] = [['', t('designer.draw.exchange.none')], ...FROM_OPTIONS];
+
+/** `t()` with the exchange number filled in for `{n}`. */
+const tn = (key: TextKey, n: number): string => t(key).replace('{n}', String(n));
 
 /** Delete the selected route point; the player stays selected. */
 function deleteSelectedPoint(): void {
@@ -38,8 +49,73 @@ export function useDeletePointShortcut(drawn: boolean): void {
   }, [drawn]);
 }
 
-/** Draw mode: edit the selected player's route (end, ball carrier, points). */
+/** Draw mode: the selected player's route, and the play's exchanges. */
 export function DrawPanel() {
+  return (
+    <>
+      <SelectedPanel />
+      <ExchangesPanel />
+    </>
+  );
+}
+
+/** Every exchange in order: type, passer, receiver; move up or down; delete. Edits are one undo step each. */
+function ExchangesPanel() {
+  const { play, spot } = useDesigner();
+  const headingId = useId();
+  const list = useMemo(() => [...play.exchanges].sort((a, b) => a.order - b.order), [play.exchanges]);
+  const edit = (order: number, patch: Parameters<typeof updateExchange>[2]) => setPlay((p) => updateExchange(p, order, patch, spot));
+  return (
+    <section aria-labelledby={headingId} className="grid gap-3 border-b py-4">
+      <GroupHeading><span id={headingId}>{t('designer.exchanges')}</span></GroupHeading>
+      {list.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('designer.draw.noExchanges')}</p>
+      ) : (
+        <ol className="grid gap-3">
+          {list.map((e, i) => (
+            <li key={e.order} className="grid gap-2 rounded-md border p-2">
+              <div className="flex items-center gap-1">
+                <span className="mr-auto text-sm font-medium">{e.order}.</span>
+                <Button type="button" variant="ghost" size="icon" className="size-8" disabled={i === 0}
+                  aria-label={tn('designer.draw.exchange.up', e.order)} title={tn('designer.draw.exchange.up', e.order)}
+                  onClick={() => setPlay((p) => moveExchangeOrder(p, e.order, e.order - 1))}>
+                  <ArrowUp />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" className="size-8" disabled={i === list.length - 1}
+                  aria-label={tn('designer.draw.exchange.down', e.order)} title={tn('designer.draw.exchange.down', e.order)}
+                  onClick={() => setPlay((p) => moveExchangeOrder(p, e.order, e.order + 1))}>
+                  <ArrowDown />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" className="size-8"
+                  aria-label={tn('designer.draw.exchange.delete', e.order)} title={tn('designer.draw.exchange.delete', e.order)}
+                  onClick={() => setPlay((p) => removeExchange(p, e.order))}>
+                  <Trash2 />
+                </Button>
+              </div>
+              <SelectField
+                label={t('designer.draw.exchange.type')} ariaLabel={tn('designer.draw.exchange.typeLabel', e.order)}
+                value={e.type} options={TYPE_OPTIONS} onChange={(v) => edit(e.order, { type: v as Exchange['type'] })}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <SelectField
+                  label={t('designer.draw.exchange.from')} ariaLabel={tn('designer.draw.exchange.fromLabel', e.order)}
+                  value={e.from} options={FROM_OPTIONS} onChange={(v) => edit(e.order, { from: v as Id })}
+                />
+                <SelectField
+                  label={t('designer.draw.exchange.to')} ariaLabel={tn('designer.draw.exchange.toLabel', e.order)}
+                  value={e.to ?? ''} options={TO_OPTIONS} onChange={(v) => edit(e.order, { to: v === '' ? null : v as Id })}
+                />
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/** Draw mode: edit the selected player's route (end, ball carrier, points). */
+function SelectedPanel() {
   const { play, spot, selected } = useDesigner();
   const headingId = useId();
   const carrierId = useId();

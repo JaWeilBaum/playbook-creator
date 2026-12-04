@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type SVGProps } from 'react';
 import { fieldBounds, noRunZones } from '@/core/field';
 import {
   defenderTriangle, endZones, exchangeLabel, exchangeText, fieldView, pathD, routeEnd, screenToField, starAt, yardLines, zigzag,
@@ -6,7 +6,7 @@ import {
 import type { PlayGeometry } from '@/core/geometry';
 import { t } from '@/i18n/en';
 import { cn } from '@/lib/utils';
-import type { DefPlayer, Id, Players, Pt } from '@/types';
+import type { DefPlayer, Exchange, Id, Players, Pt } from '@/types';
 
 /**
  * Declarative field diagram (React port of the old imperative `renderField`).
@@ -27,6 +27,8 @@ export interface FieldProps {
   onMotionPointMove?: (index: number, to: Pt) => void;
   /** A tap on a motion point handle; `at` is where it was tapped, in field yards. */
   onMotionPointTap?: (index: number, at: Pt) => void;
+  /** Called while an exchange marker is dragged (markers are draggable only when given); `to` is in field yards. */
+  onExchangeMove?: (order: number, to: Pt) => void;
   /** Called while a player circle (C, X, Y, Z; Q only with `lockQ={false}`) is dragged; `to` is in field yards. */
   onPlayerMove?: (player: Id, to: Pt) => void;
   /** Called when a drag of any handle starts (pointer down). */
@@ -121,14 +123,29 @@ function Defenders({ defenders, offense, ghost }: { defenders: DefPlayer[]; offe
   });
 }
 
+/** An exchange: a disc with the type's letter and the exchange text as tooltip. Press handlers make it draggable. */
+function ExchangeMarker({ exchange: e, handlers }: { exchange: Exchange; handlers?: SVGProps<SVGGElement> }) {
+  return (
+    <g data-exchange={e.order} {...handlers}>
+      <circle cx={e.at.x} cy={-e.at.y} r={0.75} fill="var(--background)" stroke="var(--foreground)" strokeWidth={0.12} />
+      <text x={e.at.x} y={-e.at.y + 0.33} textAnchor="middle" fontSize={0.95} fontWeight={700} fill="var(--foreground)" pointerEvents="none">{exchangeLabel(e.type)}</text>
+      <title>{exchangeText(e)}</title>
+    </g>
+  );
+}
+
 /** Moving less than this (yards) between press and release is a tap, not a drag. */
 const TAP_SLOP = 0.3;
 
-/** A pressed element: a player (no index), a route point (index), a motion point (motion, index), or the empty field (none). */
+/**
+ * A pressed element: a player (no index), a route point (index), a motion point (motion, index),
+ * an exchange marker (exchange = its order), or the empty field (none).
+ */
 interface Target {
   player?: Id;
   index?: number;
   motion?: boolean;
+  exchange?: number;
 }
 interface Press extends Target {
   pointerId: number;
@@ -151,6 +168,7 @@ export function Field(props: FieldProps) {
   const canMovePoints = !readOnly && !!props.onPointMove;
   const canMovePlayers = !readOnly && !!props.onPlayerMove;
   const canMoveMotion = !readOnly && !!props.onMotionPointMove;
+  const canMoveExchanges = !readOnly && !!props.onExchangeMove && !!geometry;
   const fieldTap = !readOnly ? props.onFieldTap : undefined;
 
   /** Removes the window listeners of the current press. */
@@ -169,15 +187,18 @@ export function Field(props: FieldProps) {
   // so it can't block later presses. A drag also needs its handle to stay draggable.
   const fieldTapOn = !!fieldTap;
   const playerTapOn = !readOnly && !!props.onPlayerTap;
+  // The exchange orders, as one string, so the effect also runs when the pressed marker's exchange goes away.
+  const exchangeOrders = geometry?.exchanges.map((e) => e.order).join(',') ?? '';
   useEffect(() => {
     const cur = press.current;
     if (!cur) return;
-    const ok = cur.motion ? canMoveMotion
+    const ok = cur.exchange !== undefined ? canMoveExchanges && exchangeOrders.split(',').includes(String(cur.exchange))
+      : cur.motion ? canMoveMotion
       : cur.player === undefined ? fieldTapOn
         : cur.index !== undefined ? canMovePoints
           : cur.dragging ? canMovePlayers : playerTapOn;
     if (!ok) finish();
-  }, [canMoveMotion, canMovePlayers, canMovePoints, fieldTapOn, playerTapOn]);
+  }, [canMoveExchanges, canMoveMotion, canMovePlayers, canMovePoints, exchangeOrders, fieldTapOn, playerTapOn]);
   useEffect(() => finish, []);
 
   const toField = (x: number, y: number): Pt | undefined => {
@@ -191,6 +212,7 @@ export function Field(props: FieldProps) {
     const mine = (e: ReactPointerEvent<SVGElement>) => {
       const cur = press.current;
       return cur && cur.pointerId === e.pointerId && cur.player === target.player && cur.index === target.index && !!cur.motion === !!target.motion
+        && cur.exchange === target.exchange
         ? cur : null;
     };
     return {
@@ -217,7 +239,8 @@ export function Field(props: FieldProps) {
         if (!to) return;
         if (!cur.moved && (!cur.start || Math.hypot(to.x - cur.start.x, to.y - cur.start.y) >= TAP_SLOP)) cur.moved = true;
         if (!cur.moved || !cur.dragging) return;
-        if (target.motion) props.onMotionPointMove?.(target.index!, to);
+        if (target.exchange !== undefined) props.onExchangeMove?.(target.exchange, to);
+        else if (target.motion) props.onMotionPointMove?.(target.index!, to);
         else if (target.player !== undefined) {
           if (target.index === undefined) props.onPlayerMove?.(target.player, to);
           else props.onPointMove?.(target.player, target.index, to);
@@ -228,7 +251,7 @@ export function Field(props: FieldProps) {
         if (!cur) return;
         release(e);
         finish();
-        if (cur.moved) return;
+        if (cur.moved || target.exchange !== undefined) return;
         if (target.motion) { if (cur.start) props.onMotionPointTap?.(target.index!, cur.start); }
         else if (target.player === undefined) { if (cur.start) props.onFieldTap?.(cur.start); }
         else if (target.index === undefined) props.onPlayerTap?.(target.player);
@@ -283,13 +306,7 @@ export function Field(props: FieldProps) {
               </g>
             );
           })}
-          {geometry.exchanges.map((e) => (
-            <g key={e.order} data-exchange={e.order}>
-              <circle cx={e.at.x} cy={-e.at.y} r={0.75} fill="var(--background)" stroke="var(--foreground)" strokeWidth={0.12} />
-              <text x={e.at.x} y={-e.at.y + 0.33} textAnchor="middle" fontSize={0.95} fontWeight={700} fill="var(--foreground)">{exchangeLabel(e.type)}</text>
-              <title>{exchangeText(e)}</title>
-            </g>
-          ))}
+          {!canMoveExchanges && geometry.exchanges.map((e) => <ExchangeMarker key={e.order} exchange={e} />)}
           {progression?.map((id, i) => {
             const last = geometry.routes[id]?.points.at(-1);
             if (!last) return null;
@@ -332,6 +349,11 @@ export function Field(props: FieldProps) {
           />
         );
       }))}
+
+      {/* Draggable exchange markers sit above the players and the field hit area. */}
+      {geometry && canMoveExchanges && geometry.exchanges.map((e) => (
+        <ExchangeMarker key={e.order} exchange={e} handlers={pressHandlers({ exchange: e.order }, true)} />
+      ))}
 
       {/* Motion handles: like route handles, with a dashed outline. Path index 0 is the set position. */}
       {geometry?.motion && canMoveMotion && geometry.motion.path.map((q, i) => i === 0 ? null : (
