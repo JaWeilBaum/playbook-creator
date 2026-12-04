@@ -1,5 +1,5 @@
-import { useId, useMemo, type ReactNode } from 'react';
-import { FilePlus2, FlipHorizontal2, Goal, PanelLeft, PanelRight, RotateCcw, Save } from 'lucide-react';
+import { useEffect, useId, useMemo, type ReactNode } from 'react';
+import { FilePlus2, FlipHorizontal2, Goal, PanelLeft, PanelRight, Redo2, RotateCcw, Save, Undo2 } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { toast } from 'sonner';
 import { Field } from '@/components/field/Field';
@@ -14,7 +14,7 @@ import { applyHotRule } from '@/core/hot';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { t, type TextKey } from '@/i18n/en';
 import {
-  flip, newPlay, resetRoutes, savePlay, setBlitz, setPlay, setSpot, useDesigner, type Blitz,
+  beginEdit, endEdit, flip, newPlay, redo, resetRoutes, savePlay, setBlitz, setPlay, setSpot, undo, useDesigner, type Blitz,
 } from '@/state/designer';
 import { CallBox } from './designer/CallBox';
 import { NumberInput } from './designer/controls';
@@ -43,6 +43,22 @@ function BlitzToggle() {
       </ToggleGroup>
     </div>
   );
+}
+
+/** Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes; typing fields keep their own undo. */
+function useUndoShortcuts(): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const el = e.target as Element | null;
+      if (el?.closest?.('input, textarea, [contenteditable]:not([contenteditable="false"])')) return;
+      if (e.key.toLowerCase() !== 'z') return;
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 }
 
 function BallSpot() {
@@ -97,6 +113,7 @@ function Stage({ custom }: { custom: boolean }) {
             players={geometry.players} d={spot} geometry={geometry} progression={play.read.progression}
             onPointMove={editable ? (player, index, to) => setPlay((p) => moveRoutePoint(p, player, index, to, spot)) : undefined}
             onPlayerMove={editable ? (player, to) => setPlay((p) => movePlayer(p, player, to)) : undefined}
+            onDragStart={beginEdit} onDragEnd={endEdit}
             className="h-auto w-full rounded-lg border shadow-sm"
           />
           {custom && (
@@ -112,8 +129,9 @@ function Stage({ custom }: { custom: boolean }) {
 /** Designer (spec §2): play setup on the left, the field in the centre, details and advice on the right. */
 export function DesignerScreen() {
   const session = useSessionContext();
-  const { play } = useDesigner();
+  const { play, canUndo, canRedo } = useDesigner();
   const wide = useMediaQuery(WIDE);
+  useUndoShortcuts();
 
   const save = () => {
     const r = savePlay(session);
@@ -150,6 +168,12 @@ export function DesignerScreen() {
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={resetRoutes} aria-label={t('designer.reset')} title={t('designer.reset')}>
             <RotateCcw /><span className="hidden @xl:inline">{t('designer.reset')}</span>
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={undo} disabled={!canUndo} aria-label={t('designer.undo')} title={t('designer.undo')}>
+            <Undo2 />
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={redo} disabled={!canRedo} aria-label={t('designer.redo')} title={t('designer.redo')}>
+            <Redo2 />
           </Button>
           <BlitzToggle />
           <BallSpot />

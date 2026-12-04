@@ -5,9 +5,10 @@ import { parseCall } from '@/core/call';
 import { createPlay, playCall } from '@/core/play';
 import { Session } from '@/state/session';
 import {
-  applyCall, changeCall, designer, flip, newPlay, openPlay, resetDesigner, resetRoutes, savePlay, setAdviceRow, setBlitz, setPlay, setSpot,
-  subscribe, useDesigner,
+  applyCall, beginEdit, changeCall, designer, endEdit, flip, newPlay, openPlay, redo, resetDesigner, resetRoutes, savePlay, setAdviceRow, setBlitz,
+  setPlay, setSpot, subscribe, undo, useDesigner,
 } from '@/state/designer';
+import { movePlayer } from '@/core/edit';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
 
 const mk = (id: string, text: string) => {
@@ -130,4 +131,92 @@ test('savePlay adds a draft with the next id, replaces a saved one, and refuses 
 test('the advice row is kept in the store', () => {
   setAdviceRow('cover2');
   expect(designer().adviceRow).toBe('cover2');
+});
+
+test('undo restores the previous play and redo re-applies it', () => {
+  expect(designer().canUndo).toBe(false);
+  flip();
+  expect(designer().play.strength).toBe('L');
+  expect(designer().canUndo).toBe(true);
+  undo();
+  expect(designer().play.strength).toBe('R');
+  expect(designer().canRedo).toBe(true);
+  redo();
+  expect(designer().play.strength).toBe('L');
+  expect(designer().canRedo).toBe(false);
+});
+
+test('a drag between beginEdit and endEdit is one step', () => {
+  beginEdit();
+  setPlay((p) => movePlayer(p, 'Z', { x: 8, y: -1 }));
+  setPlay((p) => movePlayer(p, 'Z', { x: 9, y: -1 }));
+  setPlay((p) => movePlayer(p, 'Z', { x: 10, y: -1 }));
+  endEdit();
+  expect(designer().play.alignment).toBeDefined();
+  undo();
+  expect(designer().play.alignment).toBeUndefined();
+  expect(designer().canUndo).toBe(false);
+});
+
+test('a change that returns the same play records nothing; a new change clears redo', () => {
+  setPlay((p) => p);
+  expect(designer().canUndo).toBe(false);
+  flip();
+  undo();
+  expect(designer().canRedo).toBe(true);
+  resetRoutes();
+  expect(designer().canRedo).toBe(false);
+});
+
+test('undo after save keeps the saved id', () => {
+  const session = newSession();
+  flip();
+  savePlay(session);
+  expect(designer().play.id).toBe('p001');
+  undo();
+  expect(designer().play.id).toBe('p001');
+  expect(designer().play.strength).toBe('R');
+});
+
+test('openPlay clears history', () => {
+  flip();
+  openPlay(mk('p007', 'Trips Left – Flood'));
+  expect(designer().canUndo).toBe(false);
+  expect(designer().canRedo).toBe(false);
+});
+
+test('history is capped at 100', () => {
+  for (let i = 0; i < 101; i++) flip();
+  let undos = 0;
+  while (designer().canUndo) { undo(); undos++; }
+  expect(undos).toBe(100);
+  const before = designer();
+  undo();
+  expect(designer()).toBe(before);
+  expect(designer().play.strength).toBe('L'); // 101 flips from R; the oldest step was dropped
+});
+
+test('undo and redo do nothing while an edit is open', () => {
+  flip();
+  undo();
+  beginEdit();
+  setPlay((p) => movePlayer(p, 'Z', { x: 8, y: -1 }));
+  const mid = designer();
+  undo();
+  expect(designer()).toBe(mid);
+  redo();
+  expect(designer()).toBe(mid);
+  endEdit();
+  undo();
+  expect(designer().play.alignment).toBeUndefined();
+});
+
+test('openPlay ends an open edit', () => {
+  beginEdit();
+  openPlay(mk('p007', 'Trips Left – Flood'));
+  flip();
+  flip();
+  undo();
+  expect(designer().play.strength).toBe('R');
+  expect(designer().canUndo).toBe(true);
 });

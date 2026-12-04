@@ -127,6 +127,57 @@ test('flip mirrors the field and the call', async () => {
   expect(playerX('Z')).toBe(11);
 });
 
+test('Undo button reverts a flip', async () => {
+  const { user } = open();
+  const undoBtn = () => screen.getByRole('button', { name: 'Undo' });
+  const redoBtn = () => screen.getByRole('button', { name: 'Redo' });
+  expect(undoBtn()).toBeDisabled();
+  expect(redoBtn()).toBeDisabled();
+  await click(user, 'Flip');
+  expect(designer().play.strength).toBe('L');
+  expect(undoBtn()).toBeEnabled();
+  await user.click(undoBtn());
+  expect(designer().play.strength).toBe('R');
+  expect(callInput().value).toBe('Deuce Right – Mesh');
+  expect(redoBtn()).toBeEnabled();
+  await user.click(redoBtn());
+  expect(designer().play.strength).toBe('L');
+});
+
+test('Ctrl+Z undoes and Ctrl+Shift+Z redoes', async () => {
+  const { user } = open();
+  await click(user, 'Flip');
+  await user.click(document.body);
+  await user.keyboard('{Control>}z{/Control}');
+  expect(designer().play.strength).toBe('R');
+  await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+  expect(designer().play.strength).toBe('L');
+  await user.keyboard('{Meta>}z{/Meta}');
+  expect(designer().play.strength).toBe('R');
+});
+
+test('Ctrl+Z inside the call box does not undo the play', async () => {
+  const { user } = open();
+  await click(user, 'Flip');
+  await user.click(callInput());
+  await user.keyboard('{Control>}z{/Control}');
+  expect(designer().play.strength).toBe('L');
+});
+
+test('a drag with many moves is one undo step', () => {
+  open();
+  identityCtm();
+  const z = svg().querySelector('g[data-player="Z"] circle')!;
+  fireEvent.pointerDown(z, { pointerId: 1 });
+  fireEvent.pointerMove(z, { pointerId: 1, clientX: 9, clientY: 1 });
+  fireEvent.pointerMove(z, { pointerId: 1, clientX: 8, clientY: 2 });
+  fireEvent.pointerUp(z, { pointerId: 1 });
+  expect(playerX('Z')).toBe(8);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(playerX('Z')).toBe(11);
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
+
 test('modifier is disabled where not allowed; tags replace a route', async () => {
   const { user } = open();
   await pick(user, 'Formation', 'Bunch');

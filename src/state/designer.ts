@@ -17,6 +17,8 @@ export interface DesignerState {
   blitz: Blitz;
   /** Advice row chosen in the advice panel ('' = none). */
   adviceRow: string;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 const START = 'Deuce Right – Mesh';
@@ -24,16 +26,44 @@ const START = 'Deuce Right – Mesh';
 function initial(): DesignerState {
   const r = parseCall(START);
   if (!r.ok) throw new Error(r.error);
-  return { play: createPlay('draft', r.call), spot: 25, blitz: 'off', adviceRow: '' };
+  return { play: createPlay('draft', r.call), spot: 25, blitz: 'off', adviceRow: '', canUndo: false, canRedo: false };
 }
+
+/** Undo steps kept; the oldest is dropped beyond this. */
+export const HISTORY_LIMIT = 100;
 
 // Module level, so the work survives switching screens.
 let state: DesignerState = initial();
 const listeners = new Set<() => void>();
+// Undo history of the play only (spot, blitz and advice row are view settings).
+let past: Play[] = [];
+let future: Play[] = [];
+/** Inside beginEdit/endEdit: only the first change records a step. */
+let inEdit = false;
+let editRecorded = false;
 
 function update(patch: Partial<DesignerState>): void {
-  state = { ...state, ...patch };
+  state = { ...state, ...patch, canUndo: past.length > 0, canRedo: future.length > 0 };
   for (const fn of listeners) fn();
+}
+
+function clearHistory(): void {
+  past = [];
+  future = [];
+  inEdit = false;
+  editRecorded = false;
+}
+
+/** Every recorded play change goes through here. */
+function commit(next: Play): void {
+  if (next === state.play) return;
+  if (!inEdit || !editRecorded) {
+    past.push(state.play);
+    if (past.length > HISTORY_LIMIT) past.shift();
+    future = [];
+    editRecorded = inEdit;
+  }
+  update({ play: next });
 }
 
 /** The current designer state (a new object after every change). */
@@ -51,12 +81,39 @@ export function useDesigner(): DesignerState {
 
 /** Back to the starting draft (tests). */
 export function resetDesigner(): void {
+  clearHistory();
   state = initial();
   for (const fn of listeners) fn();
 }
 
 export function setPlay(next: Play | ((p: Play) => Play)): void {
-  update({ play: typeof next === 'function' ? next(state.play) : next });
+  commit(typeof next === 'function' ? next(state.play) : next);
+}
+
+/** Start a gesture (a drag): the setPlay calls until endEdit form one undo step. */
+export function beginEdit(): void {
+  inEdit = true;
+  editRecorded = false;
+}
+export function endEdit(): void {
+  inEdit = false;
+  editRecorded = false;
+}
+
+/** Step back one change. The play keeps its current id, so undo after saving still edits the saved play. */
+export function undo(): void {
+  if (inEdit) return; // mid-drag: the open step would be lost
+  const prev = past.pop();
+  if (!prev) return;
+  future.push(state.play);
+  update({ play: { ...prev, id: state.play.id } });
+}
+export function redo(): void {
+  if (inEdit) return;
+  const next = future.pop();
+  if (!next) return;
+  past.push(state.play);
+  update({ play: { ...next, id: state.play.id } });
 }
 export const setSpot = (spot: number): void => update({ spot });
 export const setBlitz = (blitz: Blitz): void => update({ blitz });
@@ -64,6 +121,7 @@ export const setAdviceRow = (adviceRow: string): void => update({ adviceRow });
 
 /** Load an existing play into the designer (used by the Playbook screen). */
 export function openPlay(p: Play): void {
+  clearHistory();
   update({ play: structuredClone(p), blitz: 'off' });
 }
 
@@ -89,7 +147,7 @@ export function changeCall(patch: Partial<CallFields>, resetRead = false): void 
   }
   if (resetRead) { merged.read = next.read; merged.launch = next.launch; merged.beats = next.beats; }
   delete merged.alignment; // a structural change starts from the generated alignment again
-  update({ play: merged });
+  commit(merged);
 }
 
 /** Parse a typed call and apply it. A typed call is the whole truth: anything it leaves out (tempo, modifier, motion) is cleared. */
@@ -104,7 +162,7 @@ export const flip = (): void => setPlay(flipPlay);
 /** Drop hand edits: routes and alignment come from the source again. */
 export const resetRoutes = (): void => setPlay(regenerate);
 /** Keep the drawing but treat it as a new, unsaved play. */
-export const newPlay = (): void => setPlay((p) => ({ ...p, id: 'draft' }));
+export const newPlay = (): void => update({ play: { ...state.play, id: 'draft' } });
 
 /** Change the QB depth (4 yd is the default and is not stored). */
 export function setQDepth(v: number): void {
