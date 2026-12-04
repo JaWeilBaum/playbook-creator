@@ -8,6 +8,9 @@ import { buildCallSheet } from '@/core/callsheet';
 import { freezePlay } from '@/core/draw';
 import { createPlay } from '@/core/play';
 import { emptyPlaybook } from '@/core/playbook';
+import { setSavedFormations } from '@/core/formation';
+import { deleteFormation } from '@/core/savedFormations';
+import type { SavedFormation } from '@/types';
 import { buildBand } from '@/core/wristband';
 
 const mk = (id: string, text: string, extra: object = {}) => {
@@ -125,4 +128,18 @@ test('a drawn play prints its name on the card and the call sheet', () => {
   expect(within(card).getByRole('img', { name: 'Banana' })).toBeInTheDocument();
   render(<CallSheetPrint sections={buildCallSheet(pb)} />);
   expect(within(screen.getByRole('region', { name: 'Script (first 6–8)' })).getAllByRole('listitem')[0]).toHaveTextContent('21 Banana');
+});
+
+test('play cards still print after a saved formation that plays used is deleted', () => {
+  const spread: SavedFormation = { name: 'Spread', players: { Q: { x: 0, y: -5 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } };
+  try {
+    setSavedFormations([spread]);
+    const used = mk('p009', 'Spread Right – Mesh');
+    const pb = deleteFormation({ ...playbook(), formations: [spread], plays: [used] }, 'Spread');
+    setSavedFormations(pb.formations);
+    const frozen = pb.plays[0]!;
+    expect(frozen.formation).toBe('Spread');
+    render(<PlayCardPrint plays={[frozen]} playbook={pb} perPage={2} />);
+    expect(within(screen.getByRole('article')).getByRole('list', { name: 'Assignments' })).toHaveTextContent('Z (S1)');
+  } finally { setSavedFormations(undefined); }
 });

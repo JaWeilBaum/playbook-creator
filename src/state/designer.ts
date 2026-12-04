@@ -7,7 +7,8 @@ import { t, type TextKey } from '../i18n/en';
 import { createPlay, flipPlay, isDrawn, nextPlayId, playCall, regenerate } from '../core/play';
 import { needsJetMotion } from '../core/runs';
 import { renamePlayFormation } from '../core/savedFormations';
-import type { Id, Play, SavedFormation } from '../types';
+import { canonical } from '../core/playbook';
+import type { Id, Play, Playbook, SavedFormation } from '../types';
 import { onFormationsReplaced, type Session } from './session';
 
 /** Blitz preview on the designer field: which side(s) show the hot-rule routes. */
@@ -56,6 +57,8 @@ let editRecorded = false;
 
 function update(patch: Partial<DesignerState>): void {
   state = { ...state, ...patch, canUndo: past.length > 0, canRedo: future.length > 0 };
+  // A drawn play has no blitz preview (and no toggle to turn it off): every route to one (delete, undo, redo…) clears it.
+  if (state.blitz !== 'off' && isDrawn(state.play)) state.blitz = 'off';
   for (const fn of listeners) fn();
 }
 
@@ -145,7 +148,8 @@ export function formationsReplaced(before: SavedFormation[], after: SavedFormati
   const gone = new Set(before.map((f) => f.name).filter((n) => !kept.has(n)));
   if (gone.size === 0) return;
   withSavedFormations(before, () => {
-    const fr = (p: Play): Play => (!isDrawn(p) && gone.has(p.formation) ? freezePlay(p, state.spot) : p);
+    // Frozen at the default spot, like deleteFormation freezes the playbook copy: near the goal a freeze would clip points.
+    const fr = (p: Play): Play => (!isDrawn(p) && gone.has(p.formation) ? freezePlay(p, 25) : p);
     past = past.map(fr);
     future = future.map(fr);
     const play = fr(state.play);
@@ -158,6 +162,17 @@ export const setBlitz = (blitz: Blitz): void => update({ blitz });
 export const setAdviceRow = (adviceRow: string): void => update({ adviceRow });
 export const setTool = (tool: Tool): void => update({ tool });
 export const select = (selected: Selection | undefined): void => update({ selected });
+
+/**
+ * The designer holds a drawn play that opening another play would lose: never saved, its saved copy is gone,
+ * or it differs from its saved copy in `pb`. A generated play can be rebuilt from its call, so it never counts.
+ */
+export function unsavedDrawing(pb: Playbook): boolean {
+  const current = state.play;
+  if (!isDrawn(current)) return false;
+  const saved = pb.plays.find((p) => p.id === current.id);
+  return !saved || JSON.stringify(canonical(saved)) !== JSON.stringify(canonical(current));
+}
 
 /** Load an existing play into the designer (used by the Playbook screen). */
 export function openPlay(p: Play): void {
@@ -211,7 +226,6 @@ export const newPlay = (): void => update({ play: { ...state.play, id: 'draft' }
 export function enterDraw(): void {
   if (isDrawn(state.play)) return;
   commit(freezePlay(state.play, state.spot));
-  update({ blitz: 'off' });
 }
 
 /**

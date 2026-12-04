@@ -944,3 +944,26 @@ test('a drawn play whose formation label no longer exists opens without error', 
   expect(svg()).toBeInTheDocument();
   expect(assignments()).toBeInTheDocument();
 });
+
+test('deleting the formation of a blitz-previewed draft leaves the draw tools working', async () => {
+  const empty = { name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } };
+  const session = new Session({ fetch: new FakeGithub().fetch, storage: memoryStorage() });
+  const r = session.importText(serializePlaybook({ ...emptyPlaybook(), formations: [empty] }));
+  if (!r.ok) throw new Error(r.error);
+  const { user } = open(session);
+  await typeCall(user, 'Empty Right – Mesh');
+  await user.click(screen.getByRole('radio', { name: 'Left' }));
+  expect(designer().blitz).toBe('L');
+  act(() => session.edit((pb) => ({ ...pb, formations: [] })));
+  const tools = screen.getByRole('radiogroup', { name: 'Tool' });
+  await user.click(within(tools).getByRole('radio', { name: 'Route' }));
+  identityCtm();
+  const before = designer().play.assignments.find((a) => a.player === 'Z')!.custom!.length;
+  const tap = (el: Element, x: number, y: number) => {
+    fireEvent.pointerDown(el, { pointerId: 1, clientX: x, clientY: y });
+    fireEvent.pointerUp(el, { pointerId: 1, clientX: x, clientY: y });
+  };
+  tap(svg().querySelector('g[data-player="Z"] circle')!, 12, 0);
+  tap(svg().querySelector('[data-field-hit]')!, 6, -12);
+  expect(designer().play.assignments.find((a) => a.player === 'Z')!.custom).toHaveLength(before + 1);
+});

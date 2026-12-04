@@ -1,4 +1,4 @@
-import { resolveFormation } from './formation';
+import { setPlayers } from './geometry';
 import { numberReceivers } from './numbering';
 import type { Play } from '../types';
 
@@ -10,7 +10,7 @@ export function familyOf(p: Play): string {
 
 /** One line per assignment: "Z (S1): corner", "X (B1): drag @3", "C: seam". */
 export function assignmentLines(p: Play): string[] {
-  const labels = numberReceivers(resolveFormation(p.formation, p.strength, p.modifier, p.qDepth), p.strength);
+  const labels = numberReceivers(setPlayers(p), p.strength);
   return p.assignments.map((a) => {
     const tag = labels[a.player as 'X'] ? ` (${labels[a.player as 'X']})` : '';
     return `${a.player}${tag}: ${a.custom ? 'custom route' : `${a.routeId}${a.depth ? ' @' + a.depth : ''}`}`;

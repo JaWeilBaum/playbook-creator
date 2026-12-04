@@ -4,6 +4,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -13,14 +16,13 @@ import { Field } from '@/components/field/Field';
 import { PlayCardPrint } from '@/components/print/PlayCardPrint';
 import { printView } from '@/components/print/printView';
 import { useAppSession, useSessionContext } from '@/components/SessionProvider';
-import { formationNames } from '@/core/formation';
 import { buildPaths } from '@/core/geometry';
-import { counterCopy, deletePlay, duplicatePlay, filterPlays, mirrorCopy, type Filters } from '@/core/library';
+import { counterCopy, deletePlay, duplicatePlay, filterPlays, formationFilterOptions, mirrorCopy, type Filters } from '@/core/library';
 import { playCall } from '@/core/play';
 import { CATEGORIES, categoryLabel } from '@/data/categories';
 import { t } from '@/i18n/en';
 import type { Play, Playbook } from '@/types';
-import { openPlay } from '@/state/designer';
+import { openPlay, unsavedDrawing } from '@/state/designer';
 
 const ALL = 'all';
 /** Filters are kept between visits to the screen (as before the port). */
@@ -34,6 +36,8 @@ export function PlaybookScreen() {
   const { playbook } = useAppSession();
   const [filters, setFiltersState] = useState<Filters>(remembered);
   const [status, setStatus] = useState('');
+  /** A play waiting for the coach to confirm it may replace an unsaved drawing in the Designer. */
+  const [pending, setPending] = useState<Play | null>(null);
   const setFilters = (f: Filters) => { remembered = f; setFiltersState(f); };
   const set = (key: keyof Filters) => (v: string) => setFilters({ ...filters, [key]: v === ALL ? '' : v });
 
@@ -46,9 +50,10 @@ export function PlaybookScreen() {
     session.edit(fn);
     setStatus('');
   };
+  const openInDesigner = (p: Play) => { openPlay(p); location.hash = '#/designer'; };
   const printCards = (perPage: 1 | 2) => printView(<PlayCardPrint plays={plays} playbook={session.playbook} perPage={perPage} />);
   const actions: PlayActions = {
-    open: (p) => { openPlay(p); location.hash = '#/designer'; },
+    open: (p) => { if (unsavedDrawing(session.playbook)) setPending(p); else openInDesigner(p); },
     duplicate: (p) => apply((pb) => duplicatePlay(pb, p.id).playbook),
     mirror: (p) => apply((pb) => mirrorCopy(pb, p.id).playbook),
     counter: (p) => apply((pb) => counterCopy(pb, p.id).playbook),
@@ -93,7 +98,7 @@ export function PlaybookScreen() {
               <FilterSelect label={t('playbook.category')} value={filters.category} onChange={set('category')}
                 options={CATEGORIES.map((c) => [c.id, c.label])} />
               <FilterSelect label={t('playbook.formation')} value={filters.formation} onChange={set('formation')}
-                options={formationNames().map((n) => [n, n])} />
+                options={formationFilterOptions(playbook.plays).map((n) => [n, n])} />
               <FilterSelect label={t('playbook.beat')} value={filters.beat} onChange={set('beat')}
                 options={beats.map((b) => [b, b])} />
             </div>
@@ -117,7 +122,26 @@ export function PlaybookScreen() {
               )}
           </>
         )}
+      <DiscardDrawingDialog play={pending} onClose={() => setPending(null)} onConfirm={openInDesigner} />
     </section>
+  );
+}
+
+/** Opening a play replaces the Designer's play: ask first when that is a drawing with unsaved changes. */
+function DiscardDrawingDialog({ play, onClose, onConfirm }: { play: Play | null; onClose: () => void; onConfirm: (p: Play) => void }) {
+  return (
+    <Dialog open={play !== null} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('playbook.discardDrawing.title')}</DialogTitle>
+          <DialogDescription>{t('playbook.discardDrawing.body')}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild><Button type="button" variant="outline">{t('playbook.discardDrawing.cancel')}</Button></DialogClose>
+          <Button type="button" onClick={() => { if (play) onConfirm(play); onClose(); }}>{t('playbook.discardDrawing.confirm')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

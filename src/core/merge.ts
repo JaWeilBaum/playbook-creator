@@ -50,13 +50,14 @@ export function mergePlaybooks(base: Playbook, local: Playbook, remote: Playbook
     else if (lm.has(id) || rm.has(id)) deletions.push(id);
   }
 
-  // Saved formations merge by name. Order: remote's order, then names only local
-  // has (in local order), then names only in base (which `pick` may keep on a conflict).
-  const byName = (p: Playbook) => new Map((p.formations ?? []).map((f) => [f.name, f]));
+  // Saved formations merge by name, ignoring case (as validation does: "Spread" and "spread" are one formation).
+  // Order: remote's order, then names only local has (in local order), then names only in base (which `pick` may keep on a conflict).
+  const byName = (p: Playbook) => new Map((p.formations ?? []).map((f) => [f.name.toLowerCase(), f]));
   const [bf, lf, rf] = [byName(base), byName(local), byName(remote)];
   const formations: SavedFormation[] = [];
-  for (const name of new Set([...rf.keys(), ...lf.keys(), ...bf.keys()])) {
-    const f = pick(`formation:${name}`, 'formation', bf.get(name), lf.get(name), rf.get(name));
+  for (const key of new Set([...rf.keys(), ...lf.keys(), ...bf.keys()])) {
+    const [b, l, r] = [bf.get(key), lf.get(key), rf.get(key)];
+    const f = pick(`formation:${(r ?? l ?? b)!.name}`, 'formation', b, l, r);
     if (f) formations.push(f);
   }
 

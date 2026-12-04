@@ -1,4 +1,5 @@
-import { flipPlay, nextPlayId, playCall } from './play';
+import { formationNames } from './formation';
+import { flipPlay, isDrawn, nextPlayId, playCall } from './play';
 import type { Play, Playbook } from '../types';
 
 export interface Filters { category?: string; formation?: string; beat?: string; text?: string }
@@ -10,6 +11,14 @@ export function filterPlays(plays: Play[], f: Filters): Play[] {
     (!f.formation || p.formation === f.formation) &&
     (!f.beat || p.beats.includes(f.beat)) &&
     (!text || p.name.toLowerCase().includes(text) || playCall(p).toLowerCase().includes(text)));
+}
+
+/** Formation filter choices: every known formation, then (sorted) labels only plays use, e.g. a deleted "started from". */
+export function formationFilterOptions(plays: Play[]): string[] {
+  const known = formationNames();
+  const have = new Set(known);
+  const extra = [...new Set(plays.map((p) => p.formation))].filter((n) => !have.has(n)).sort((a, b) => a.localeCompare(b));
+  return [...known, ...extra];
 }
 
 type Result = { playbook: Playbook; id: string };
@@ -25,7 +34,8 @@ function copyOf(pb: Playbook, p: Play): Play {
   const { wristband: _w, counterId: _c, killPairId: _k, ...rest } = p;
   const id = nextPlayId(pb);
   const copy: Play = { ...structuredClone(rest), id };
-  copy.name = p.name === playCall(p) ? playCall(copy) : `${p.name} (copy)`;
+  // A generated play named by its call keeps following the call. A drawn play's name is its call, so it gets the suffix.
+  copy.name = !isDrawn(p) && p.name === playCall(p) ? playCall(copy) : `${p.name} (copy)`;
   return copy;
 }
 

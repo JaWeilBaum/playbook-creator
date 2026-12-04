@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { resolveFormation, setSavedFormations } from '@/core/formation';
+import { resolveFormation, setSavedFormations, withSavedFormations } from '@/core/formation';
 import { buildPaths } from '@/core/geometry';
 import { parseCall } from '@/core/call';
 import { createPlay, isDrawn, playCall } from '@/core/play';
@@ -11,7 +11,7 @@ import { Session } from '@/state/session';
 import type { Play } from '@/types';
 import {
   applyCall, beginEdit, changeCall, designer, endEdit, enterDraw, flip, leaveDraw, formationRenamed, formationsReplaced, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
-  select, setName, setPlay, setQDepth, setSpot, setTool, subscribe, undo, useDesigner,
+  select, setName, setPlay, setQDepth, setSpot, setTool, subscribe, undo, unsavedDrawing, useDesigner,
 } from '@/state/designer';
 import { movePlayer } from '@/core/edit';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
@@ -515,4 +515,78 @@ test('tool and selection: default move and none; leaveDraw and openPlay reset th
   openPlay(mk('p007', 'Trips Left – Flood'));
   expect(designer().tool).toBe('move');
   expect(designer().selected).toBeUndefined();
+});
+
+describe('a drawn play never keeps a blitz preview', () => {
+  const list = [{ name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } }];
+
+  test('deleting the formation of a blitz-previewed draft turns the preview off', () => {
+    setSavedFormations(list);
+    applyCall('Empty Right – Mesh');
+    setBlitz('L');
+    formationsReplaced(list, []);
+    expect(isDrawn(designer().play)).toBe(true);
+    expect(designer().blitz).toBe('off');
+  });
+
+  test('redo back to a drawn play turns the preview off', () => {
+    enterDraw();
+    undo();
+    setBlitz('R');
+    expect(designer().blitz).toBe('R');
+    redo();
+    expect(isDrawn(designer().play)).toBe(true);
+    expect(designer().blitz).toBe('off');
+  });
+
+  test('undo back to a drawn play turns the preview off', () => {
+    enterDraw();
+    leaveDraw({ kind: 'concept', id: 'mesh' });
+    setBlitz('both');
+    undo();
+    expect(isDrawn(designer().play)).toBe(true);
+    expect(designer().blitz).toBe('off');
+  });
+
+  test('a drawn play ignores setBlitz', () => {
+    enterDraw();
+    setBlitz('L');
+    expect(designer().blitz).toBe('off');
+  });
+});
+
+test('formationsReplaced freezes at the default spot (25), like deleteFormation, so no point is clipped near the goal', () => {
+  setSavedFormations(list5());
+  applyCall('Empty Right – Smash');
+  setSpot(3);
+  const before = designer().play;
+  formationsReplaced(list5(), []);
+  const expected = withSavedFormations(list5(), () => freezePlay(before, 25));
+  expect(designer().play).toEqual(expected);
+  expect(withSavedFormations(list5(), () => freezePlay(before, 3))).not.toEqual(expected);
+});
+function list5() {
+  return [{ name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } }];
+}
+
+describe('unsavedDrawing', () => {
+  test('a generated draft is never an unsaved drawing', () => {
+    expect(unsavedDrawing(emptyPlaybook())).toBe(false);
+  });
+  test('a drawn draft is unsaved until it is saved, and again after a change', () => {
+    const session = newSession();
+    enterDraw();
+    expect(unsavedDrawing(session.playbook)).toBe(true);
+    savePlay(session);
+    expect(unsavedDrawing(session.playbook)).toBe(false);
+    setName('Banana');
+    expect(unsavedDrawing(session.playbook)).toBe(true);
+  });
+  test('a saved drawn play opened unchanged is not unsaved', () => {
+    const saved = { ...freezePlay(mk('p004', 'Deuce Right – Mesh')), name: 'Banana' };
+    const pb = { ...emptyPlaybook(), plays: [saved] };
+    openPlay(saved);
+    expect(unsavedDrawing(pb)).toBe(false);
+    expect(unsavedDrawing(emptyPlaybook())).toBe(true); // its saved copy is gone
+  });
 });
