@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { parseCall } from '../src/core/call';
 import { counterCopy, deletePlay, duplicatePlay, filterPlays, mirrorCopy } from '../src/core/library';
+import { freezePlay } from '../src/core/draw';
 import { createPlay } from '../src/core/play';
 import { emptyPlaybook } from '../src/core/playbook';
 import { scoutTotals } from '../src/core/scout';
@@ -20,6 +21,12 @@ const pb = (): Playbook => ({
 });
 
 describe('duplicate / mirror / counter', () => {
+  test('duplicating a drawn play names the copy "(copy)"', () => {
+    const book = { ...pb(), plays: [{ ...freezePlay(pb().plays[0]!), name: 'Banana' }] };
+    const r = duplicatePlay(book, 'p001');
+    expect(r.playbook.plays.find((p) => p.id === r.id)!.name).toBe('Banana (copy)');
+  });
+
   test('duplicate: new id, no wristband number, original untouched', () => {
     const r = duplicatePlay(pb(), 'p001');
     expect(r.id).toBe('p003');

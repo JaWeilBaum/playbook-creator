@@ -1,4 +1,4 @@
-import { flipPlay, nextPlayId, playCall } from './play';
+import { flipPlay, isDrawn, nextPlayId, playCall } from './play';
 import type { Play, Playbook } from '../types';
 
 export interface Filters { category?: string; formation?: string; beat?: string; text?: string }
@@ -25,7 +25,8 @@ function copyOf(pb: Playbook, p: Play): Play {
   const { wristband: _w, counterId: _c, killPairId: _k, ...rest } = p;
   const id = nextPlayId(pb);
   const copy: Play = { ...structuredClone(rest), id };
-  copy.name = p.name === playCall(p) ? playCall(copy) : `${p.name} (copy)`;
+  // A generated play named by its call keeps following the call. A drawn play's name is its call, so it gets the suffix.
+  copy.name = !isDrawn(p) && p.name === playCall(p) ? playCall(copy) : `${p.name} (copy)`;
   return copy;
 }
 
