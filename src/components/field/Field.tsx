@@ -25,6 +25,8 @@ export interface FieldProps {
   onPointMove?: (player: Id, index: number, to: Pt) => void;
   /** Called while a motion point handle is dragged (handles drawn only when given); `index` counts from 1 (0 is the set position). */
   onMotionPointMove?: (index: number, to: Pt) => void;
+  /** A tap on a motion point handle; `at` is where it was tapped, in field yards. */
+  onMotionPointTap?: (index: number, at: Pt) => void;
   /** Called while a player circle (C, X, Y, Z; Q only with `lockQ={false}`) is dragged; `to` is in field yards. */
   onPlayerMove?: (player: Id, to: Pt) => void;
   /** Called when a drag of any handle starts (pointer down). */
@@ -226,8 +228,9 @@ export function Field(props: FieldProps) {
         if (!cur) return;
         release(e);
         finish();
-        if (cur.moved || target.motion) return;
-        if (target.player === undefined) { if (cur.start) props.onFieldTap?.(cur.start); }
+        if (cur.moved) return;
+        if (target.motion) { if (cur.start) props.onMotionPointTap?.(target.index!, cur.start); }
+        else if (target.player === undefined) { if (cur.start) props.onFieldTap?.(cur.start); }
         else if (target.index === undefined) props.onPlayerTap?.(target.player);
         else if (cur.start) props.onPointTap?.(target.player, target.index, cur.start);
       },

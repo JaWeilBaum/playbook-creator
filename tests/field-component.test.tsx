@@ -472,20 +472,29 @@ describe('<Field> motion handles', () => {
     expect(onDragEnd).toHaveBeenCalledTimes(1);
   });
 
-  test('a tap on a motion handle moves nothing and taps nothing else', () => {
+  test('a tap on a motion handle calls onMotionPointTap, moves nothing and taps nothing else; a drag never taps', () => {
     const onMotionPointMove = vi.fn();
+    const onMotionPointTap = vi.fn();
     const onFieldTap = vi.fn();
     const onPointTap = vi.fn();
     const { container } = render(
-      <Field players={players} d={25} geometry={geometry} onMotionPointMove={onMotionPointMove} onFieldTap={onFieldTap} onPointTap={onPointTap} />,
+      <Field players={players} d={25} geometry={geometry} onMotionPointMove={onMotionPointMove} onMotionPointTap={onMotionPointTap} onFieldTap={onFieldTap} onPointTap={onPointTap} />,
     );
     identityCtm(container.querySelector('svg')!);
     const h = container.querySelector('.motion-handle')!;
     fireEvent.pointerDown(h, { pointerId: 1, clientX: 3, clientY: 1 });
-    fireEvent.pointerUp(h, { pointerId: 1, clientX: 3, clientY: 1 });
+    fireEvent.pointerMove(h, { pointerId: 1, clientX: 3.1, clientY: 1 });
+    fireEvent.pointerUp(h, { pointerId: 1, clientX: 3.1, clientY: 1 });
+    expect(onMotionPointTap).toHaveBeenCalledWith(1, { x: 3, y: -1 });
     expect(onMotionPointMove).not.toHaveBeenCalled();
     expect(onFieldTap).not.toHaveBeenCalled();
     expect(onPointTap).not.toHaveBeenCalled();
+    onMotionPointTap.mockClear();
+    fireEvent.pointerDown(h, { pointerId: 2, clientX: 3, clientY: 1 });
+    fireEvent.pointerMove(h, { pointerId: 2, clientX: 2, clientY: 1 });
+    fireEvent.pointerUp(h, { pointerId: 2, clientX: 2, clientY: 1 });
+    expect(onMotionPointMove).toHaveBeenCalledWith(1, { x: 2, y: -1 });
+    expect(onMotionPointTap).not.toHaveBeenCalled();
   });
 
   test('a motion drag ends when its handles go away', () => {

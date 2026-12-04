@@ -696,6 +696,21 @@ test('motion handles drag in the Move and Motion tools, one undo step per drag',
   expect(designer().play.motion!.path).toEqual([{ x: 4, y: -1 }, { x: 1, y: -3 }]);
 });
 
+test('Motion tool: a tap on a motion handle extends the selected motion there; otherwise it selects the player in motion', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  act(() => setPlay((p) => ({ ...p, motion: { type: 'Custom', player: 'Y', path: [{ x: 3, y: -2 }, { x: 1, y: -3 }] } })));
+  await motionTool(user);
+  identityCtm();
+  act(() => selectPart({ player: 'Z' }));
+  const last = () => svg().querySelector('.motion-handle[data-motion-index="2"]')!;
+  tapAt(last(), 1, 3);
+  expect(designer().selected).toEqual({ player: 'Y' });
+  expect(designer().play.motion!.path).toHaveLength(2);
+  tapAt(last(), 1.5, 3);
+  expect(designer().play.motion!.path).toEqual([{ x: 3, y: -2 }, { x: 1, y: -3 }, { x: 1.5, y: -3 }]);
+});
+
 test('Remove last motion point and Clear motion, shown for the player in motion', async () => {
   const { user } = open();
   await pick(user, 'Play type', 'Draw');
@@ -703,6 +718,7 @@ test('Remove last motion point and Clear motion, shown for the player in motion'
   act(() => selectPart({ player: 'Z' }));
   expect(within(drawPanel()).queryByRole('button', { name: 'Clear motion' })).toBeNull();
   act(() => selectPart({ player: 'Y' }));
+  expect(within(drawPanel()).getByRole('heading', { name: 'Motion' })).toBeInTheDocument();
   await user.click(within(drawPanel()).getByRole('button', { name: 'Remove last motion point' }));
   expect(designer().play.motion!.path).toEqual([{ x: 3, y: -2 }]);
   await user.click(within(drawPanel()).getByRole('button', { name: 'Clear motion' }));

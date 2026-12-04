@@ -99,7 +99,7 @@ export function DrawPanel() {
           </div>
           {inMotion && (
             <div className="grid gap-2">
-              <span className="text-xs font-medium text-muted-foreground">{t('designer.draw.motion')}</span>
+              <GroupHeading>{t('designer.draw.motion')}</GroupHeading>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" size="sm" disabled={motionPoints === 0}
                   onClick={() => setPlay((p) => removeMotionPoint(p, motionPoints))}>

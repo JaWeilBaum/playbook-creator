@@ -155,6 +155,13 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
     const sel = designer().selected;
     if (sel) setPlay((p) => appendMotionPoint(p, sel.player, to));
   };
+  // A tap on a motion handle extends the selected motion there; otherwise it picks the player in motion.
+  const motionPointTap = (_index: number, at: Pt) => {
+    const mover = designer().play.motion?.player;
+    if (!mover) return;
+    if (designer().selected?.player === mover) appendMotion(at);
+    else select({ player: mover });
+  };
   const hint = HINTS[tool];
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pb-3">
@@ -165,6 +172,7 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
             players={geometry.players} d={spot} geometry={geometry} progression={play.read.progression}
             onPointMove={move || route ? (player, index, to) => setPlay((p) => moveRoutePoint(p, player, index, to, spot)) : undefined}
             onMotionPointMove={(move && drawn) || motion ? (index, to) => setPlay((p) => moveMotionPoint(p, index, to)) : undefined}
+            onMotionPointTap={motion ? motionPointTap : undefined}
             onPlayerMove={move ? (player, to) => setPlay((p) => movePlayer(p, player, to)) : undefined}
             onPointTap={move && drawn ? (player, index) => select({ player, index }) : route ? routePointTap : undefined}
             onPlayerTap={route ? (player) => select({ player }) : motion ? motionPlayerTap : undefined}
