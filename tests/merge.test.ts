@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { mergePlaybooks } from '../src/core/merge';
 import { emptyPlaybook } from '../src/core/playbook';
-import type { Play, Playbook } from '../src/types';
+import type { Play, Playbook, SavedFormation } from '../src/types';
 
 const play = (id: string, name = id): Play => ({
   id, name, formation: 'Deuce', strength: 'R', source: { kind: 'custom' },
@@ -72,5 +72,56 @@ describe('mergePlaybooks (three-way by play id)', () => {
     const copy = JSON.stringify(local);
     mergePlaybooks(base, local, pb(play('a', 'R')));
     expect(JSON.stringify(local)).toBe(copy);
+  });
+});
+
+describe('mergePlaybooks (saved formations by name, unknown fields)', () => {
+  const fm = (name: string, x = -10): SavedFormation => ({
+    name, players: { Q: { x: 0, y: -5 }, C: { x: 0, y: 0 }, X: { x, y: 0 }, Y: { x: 5, y: 0 }, Z: { x: 10, y: 0 } },
+  });
+  const withF = (...formations: SavedFormation[]): Playbook => ({ ...emptyPlaybook(), formations });
+  const names = (p: Playbook) => (p.formations ?? []).map((f) => f.name);
+
+  test('keeps a formation added locally', () => {
+    const base = withF(fm('Empty'));
+    const r = mergePlaybooks(base, withF(fm('Empty'), fm('Bunch')), withF(fm('Empty')));
+    expect(r.conflicts).toEqual([]);
+    expect(names(r.merged)).toEqual(['Empty', 'Bunch']);
+  });
+
+  test('takes a formation deleted remotely', () => {
+    const base = withF(fm('Empty'), fm('Bunch'));
+    const r = mergePlaybooks(base, withF(fm('Empty'), fm('Bunch')), withF(fm('Empty')));
+    expect(r.conflicts).toEqual([]);
+    expect(names(r.merged)).toEqual(['Empty']);
+    expect(r.deletions).toEqual([]);
+  });
+
+  test('omits formations when the merged list is empty', () => {
+    const base = withF(fm('Empty'));
+    const r = mergePlaybooks(base, withF(fm('Empty')), withF());
+    expect('formations' in r.merged).toBe(false);
+    expect('formations' in mergePlaybooks(emptyPlaybook(), emptyPlaybook(), emptyPlaybook()).merged).toBe(false);
+  });
+
+  test('conflicting edits of one formation report kind formation', () => {
+    const base = withF(fm('Empty'));
+    const r = mergePlaybooks(base, withF(fm('Empty', -12)), withF(fm('Empty', -8)));
+    expect(r.conflicts).toHaveLength(1);
+    expect(r.conflicts[0]).toMatchObject({ key: 'formation:Empty', kind: 'formation' });
+    expect(r.merged.formations?.[0]?.players.X.x).toBe(-8);
+  });
+
+  test("choices['formation:Empty'] = 'local' picks local", () => {
+    const base = withF(fm('Empty'));
+    const r = mergePlaybooks(base, withF(fm('Empty', -12)), withF(fm('Empty', -8)), { 'formation:Empty': 'local' });
+    expect(r.conflicts).toEqual([]);
+    expect(r.merged.formations?.[0]?.players.X.x).toBe(-12);
+  });
+
+  test('keeps unknown top-level keys from remote', () => {
+    const remote = { ...emptyPlaybook(), future: { a: 1 } } as Playbook;
+    const r = mergePlaybooks(emptyPlaybook(), emptyPlaybook(), remote);
+    expect((r.merged as unknown as Record<string, unknown>).future).toEqual({ a: 1 });
   });
 });

@@ -221,7 +221,9 @@ export function SettingsScreen() {
                 <>
                   <p className="text-sm font-medium">{t('settings.conflicts')}</p>
                   {pending.conflicts.map((k) => {
-                    const name = k.kind === 'play' ? `${t('settings.play')} ${k.key}` : k.kind;
+                    const name = k.kind === 'play' ? `${t('settings.play')} ${k.key}`
+                      : k.kind === 'formation' ? `${t('settings.formation')} ${k.key.slice('formation:'.length)}`
+                      : k.kind;
                     return (
                       <div key={k.key} className="grid gap-2">
                         <p className="text-sm text-muted-foreground">{name}</p>
