@@ -542,3 +542,47 @@ test('Save as formation dialog adds the formation to the select', async () => {
   await user.click(select('Formation'));
   expect(await screen.findByRole('option', { name: 'Nub' })).toBeInTheDocument();
 });
+
+test('Route tool: tap Z, tap the field twice → Z route has two new points', async () => {
+  const { user } = open();
+  expect(screen.queryByRole('radiogroup', { name: 'Tool' })).toBeNull();
+  await pick(user, 'Play type', 'Draw');
+  const tools = screen.getByRole('radiogroup', { name: 'Tool' });
+  expect(within(tools).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Move', 'Route', 'Motion', 'Exchange']);
+  expect(within(tools).getByRole('radio', { name: 'Move' })).toBeChecked();
+  await user.click(within(tools).getByRole('radio', { name: 'Route' }));
+  expect(designer().tool).toBe('route');
+  identityCtm();
+  const before = designer().play.assignments.find((a) => a.player === 'Z')!.custom!.length;
+  const tap = (el: Element, x: number, y: number) => {
+    fireEvent.pointerDown(el, { pointerId: 1, clientX: x, clientY: y });
+    fireEvent.pointerUp(el, { pointerId: 1, clientX: x, clientY: y });
+  };
+  tap(svg().querySelector('g[data-player="Z"] circle')!, 10, 0);
+  expect(designer().selected).toEqual({ player: 'Z' });
+  expect(svg().querySelector('g[data-player="Z"] [data-selected]')).not.toBeNull();
+  tap(svg().querySelector('[data-field-hit]')!, 6, -12);
+  tap(svg().querySelector('[data-field-hit]')!, 2, -14);
+  const custom = designer().play.assignments.find((a) => a.player === 'Z')!.custom!;
+  expect(custom).toHaveLength(before + 2);
+  expect(custom.slice(-2)).toEqual([{ x: 6, y: 12 }, { x: 2, y: 14 }]);
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.assignments.find((a) => a.player === 'Z')!.custom).toHaveLength(before + 1);
+});
+
+test('Move tool: tapping a route handle selects it', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  identityCtm();
+  const handle = svg().querySelector('.handle[data-player="Z"][data-index="1"]')!;
+  const x = Number(handle.getAttribute('cx'));
+  const y = Number(handle.getAttribute('cy'));
+  const before = designer().play;
+  fireEvent.pointerDown(handle, { pointerId: 1, clientX: x, clientY: y });
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: x, clientY: y });
+  expect(designer().selected).toEqual({ player: 'Z', index: 1 });
+  expect(designer().play).toBe(before);
+  expect(designer().canUndo).toBe(true); // only the enterDraw step
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.source.kind).not.toBe('custom');
+});

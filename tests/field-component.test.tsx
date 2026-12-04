@@ -253,3 +253,107 @@ describe('<Field> dragging', () => {
     expect(onPointMove).toHaveBeenLastCalledWith('Z', 1, { x: 8, y: 10 });
   });
 });
+
+describe('<Field> tapping', () => {
+  const hit = (c: HTMLElement) => c.querySelector('[data-field-hit]')!;
+  const tap = (el: Element, x: number, y: number, id = 1) => {
+    fireEvent.pointerDown(el, { pointerId: id, clientX: x, clientY: y });
+    fireEvent.pointerUp(el, { pointerId: id, clientX: x, clientY: y });
+  };
+
+  test('a tap calls onFieldTap with field coordinates', () => {
+    const onFieldTap = vi.fn();
+    const { container } = render(<Field players={players} d={25} geometry={geometry} onFieldTap={onFieldTap} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(hit(container), { pointerId: 1, clientX: 3, clientY: -7 });
+    fireEvent.pointerMove(hit(container), { pointerId: 1, clientX: 3.1, clientY: -7.1 });
+    fireEvent.pointerUp(hit(container), { pointerId: 1, clientX: 3.1, clientY: -7.1 });
+    expect(onFieldTap).toHaveBeenCalledTimes(1);
+    expect(onFieldTap).toHaveBeenCalledWith({ x: 3, y: 7 });
+  });
+
+  test('a drag does not call onFieldTap', () => {
+    const onFieldTap = vi.fn();
+    const { container } = render(<Field players={players} d={25} geometry={geometry} onFieldTap={onFieldTap} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(hit(container), { pointerId: 1, clientX: 3, clientY: -7 });
+    fireEvent.pointerMove(hit(container), { pointerId: 1, clientX: 3.5, clientY: -7 });
+    fireEvent.pointerUp(hit(container), { pointerId: 1, clientX: 3.5, clientY: -7 });
+    expect(onFieldTap).not.toHaveBeenCalled();
+  });
+
+  test('a tap on a player calls onPlayerTap (also on Q, and without onPlayerMove), not onFieldTap', () => {
+    const onFieldTap = vi.fn();
+    const onPlayerTap = vi.fn();
+    const { container } = render(<Field players={players} d={25} geometry={geometry} onFieldTap={onFieldTap} onPlayerTap={onPlayerTap} />);
+    identityCtm(container.querySelector('svg')!);
+    tap(container.querySelector('g[data-player="Z"] circle')!, 10, 0);
+    tap(container.querySelector('g[data-player="Q"] circle')!, 0, 5);
+    expect(onPlayerTap.mock.calls).toEqual([['Z'], ['Q']]);
+    expect(onFieldTap).not.toHaveBeenCalled();
+  });
+
+  test('a tap on a handle calls onPointTap and moves nothing; a drag of it never taps', () => {
+    const onPointTap = vi.fn();
+    const onPointMove = vi.fn();
+    const onDragEnd = vi.fn();
+    const { container } = render(<Field players={players} d={25} geometry={geometry} onPointMove={onPointMove} onPointTap={onPointTap} onDragEnd={onDragEnd} />);
+    identityCtm(container.querySelector('svg')!);
+    const handle = container.querySelector('.handle[data-player="X"][data-index="2"]')!;
+    fireEvent.pointerDown(handle, { pointerId: 1, clientX: -6, clientY: -12 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: -6.1, clientY: -12 });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: -6.1, clientY: -12 });
+    expect(onPointTap).toHaveBeenCalledWith('X', 2);
+    expect(onPointMove).not.toHaveBeenCalled();
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+    onPointTap.mockClear();
+    fireEvent.pointerDown(handle, { pointerId: 2, clientX: -6, clientY: -12 });
+    fireEvent.pointerMove(handle, { pointerId: 2, clientX: -5, clientY: -12 });
+    fireEvent.pointerUp(handle, { pointerId: 2, clientX: -5, clientY: -12 });
+    expect(onPointMove).toHaveBeenCalledWith('X', 2, { x: -5, y: 12 });
+    expect(onPointTap).not.toHaveBeenCalled();
+  });
+
+  test('the selected player gets a ring; the selected handle is filled', () => {
+    const { container, rerender } = render(<Field players={players} d={25} geometry={geometry} onPointMove={() => {}} selected={{ player: 'Z' }} />);
+    expect(container.querySelector('g[data-player="Z"] [data-selected]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-selected]')).toHaveLength(1);
+    rerender(<Field players={players} d={25} geometry={geometry} onPointMove={() => {}} selected={{ player: 'X', index: 2 }} />);
+    const handle = container.querySelector('.handle[data-player="X"][data-index="2"]')!;
+    expect(handle.getAttribute('fill-opacity')).toBe('1');
+    expect(handle.hasAttribute('data-selected')).toBe(true);
+    expect(container.querySelector('.handle[data-player="X"][data-index="1"]')!.getAttribute('fill-opacity')).toBe('0.25');
+  });
+});
+
+describe('<Field> drags that lose their handle', () => {
+  test('editing turned off mid-drag ends the drag', () => {
+    const onDragEnd = vi.fn();
+    const { container, rerender } = render(<Field players={players} d={25} geometry={geometry} onPointMove={() => {}} onDragEnd={onDragEnd} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(container.querySelector('.handle[data-player="X"][data-index="1"]')!, { pointerId: 1, clientX: -10, clientY: -10 });
+    rerender(<Field players={players} d={25} geometry={geometry} onDragEnd={onDragEnd} />);
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+
+  test('unmounting mid-drag ends the drag', () => {
+    const onDragEnd = vi.fn();
+    const { container, unmount } = render(<Field players={players} d={25} onPlayerMove={() => {}} onDragEnd={onDragEnd} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(container.querySelector('g[data-player="Z"] circle')!, { pointerId: 1, clientX: 10, clientY: 0 });
+    unmount();
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+
+  test('a lost pointer capture ends the drag once', () => {
+    const onDragEnd = vi.fn();
+    const { container } = render(<Field players={players} d={25} onPlayerMove={() => {}} onDragEnd={onDragEnd} />);
+    identityCtm(container.querySelector('svg')!);
+    const z = container.querySelector('g[data-player="Z"] circle')!;
+    fireEvent.pointerDown(z, { pointerId: 1, clientX: 10, clientY: 0 });
+    fireEvent.lostPointerCapture(z, { pointerId: 1 });
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+    fireEvent.pointerUp(z, { pointerId: 1 });
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+});

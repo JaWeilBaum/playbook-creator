@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { fieldBounds, noRunZones } from '@/core/field';
 import {
   defenderTriangle, endZones, exchangeLabel, exchangeText, fieldView, pathD, routeEnd, screenToField, starAt, yardLines, zigzag,
@@ -27,8 +27,16 @@ export interface FieldProps {
   onPlayerMove?: (player: Id, to: Pt) => void;
   /** Called when a drag of any handle starts (pointer down). */
   onDragStart?: () => void;
-  /** Called when that drag ends (pointer up or cancel). */
+  /** Called when that drag ends (pointer up or cancel, or its handle stops being draggable). */
   onDragEnd?: () => void;
+  /** A tap (press and release with less than 0.3 yd movement) on the empty field; `to` is in field yards. */
+  onFieldTap?: (to: Pt) => void;
+  /** A tap on a player circle (any player, Q too). */
+  onPlayerTap?: (id: Id) => void;
+  /** A tap on a route point handle. */
+  onPointTap?: (player: Id, index: number) => void;
+  /** The selected player gets a ring; a selected route point's handle is filled. */
+  selected?: { player: Id; index?: number };
   /** The QB circle stays put (default). Drawn plays pass `false`, so the QB can be moved too. */
   lockQ?: boolean;
   /** No handles and no dragging (thumbnails, print, read-only playbooks). */
@@ -109,44 +117,99 @@ function Defenders({ defenders, offense, ghost }: { defenders: DefPlayer[]; offe
   });
 }
 
-type DragTarget = { player: Id; index?: number; pointerId: number };
+/** Moving less than this (yards) between press and release is a tap, not a drag. */
+const TAP_SLOP = 0.3;
+
+/** A pressed element: a player (no index), a route point (index), or the empty field (player undefined). */
+interface Press {
+  player?: Id;
+  index?: number;
+  pointerId: number;
+  /** Where the press started (field yards); unknown without a screen matrix. */
+  start?: Pt;
+  /** Moved at least TAP_SLOP: a drag, no tap. */
+  moved: boolean;
+  /** onDragStart was called, so onDragEnd is owed. */
+  dragging: boolean;
+}
 
 export function Field(props: FieldProps) {
-  const { players, d, geometry, defense, progression, readOnly, className, label, lockQ = true } = props;
+  const { players, d, geometry, defense, progression, readOnly, className, label, selected, lockQ = true } = props;
   const svgRef = useRef<SVGSVGElement>(null);
-  const drag = useRef<DragTarget | null>(null);
+  const press = useRef<Press | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
   const view = fieldView(d);
 
   const canMovePoints = !readOnly && !!props.onPointMove;
   const canMovePlayers = !readOnly && !!props.onPlayerMove;
+  const fieldTap = !readOnly ? props.onFieldTap : undefined;
 
-  // Handlers are rebuilt every render, so a drag always reports to the current callbacks.
+  /** Forget the press; an open drag gets its onDragEnd. */
+  const finish = () => {
+    const cur = press.current;
+    press.current = null;
+    if (cur?.dragging) latest.current.onDragEnd?.();
+  };
+
+  // A drag whose handle stops being draggable (tool change, blitz preview) or goes away must still end.
+  useEffect(() => {
+    const cur = press.current;
+    if (!cur?.dragging) return;
+    if (cur.index === undefined ? !canMovePlayers : !canMovePoints) finish();
+  }, [canMovePlayers, canMovePoints]);
+  useEffect(() => finish, []);
+
+  const toField = (x: number, y: number): Pt | undefined => {
+    const ctm = svgRef.current?.getScreenCTM();
+    return ctm ? screenToField(ctm.inverse(), x, y) : undefined;
+  };
+
+  // Handlers are rebuilt every render, so a press always reports to the current callbacks.
   // Pointer capture keeps move/up events on the pressed element, even off the field; React keeps that element across re-renders.
-  const dragHandlers = (player: Id, index?: number) => ({
-    onPointerDown: (e: ReactPointerEvent<SVGElement>) => {
-      e.preventDefault();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { player, index, pointerId: e.pointerId };
-      props.onDragStart?.();
-    },
-    onPointerMove: (e: ReactPointerEvent<SVGElement>) => {
-      const cur = drag.current;
-      if (!cur || cur.pointerId !== e.pointerId || cur.player !== player || cur.index !== index) return;
-      const ctm = svgRef.current?.getScreenCTM();
-      if (!ctm) return;
-      const to = screenToField(ctm.inverse(), e.clientX, e.clientY);
-      if (index === undefined) props.onPlayerMove?.(player, to);
-      else props.onPointMove?.(player, index, to);
-    },
-    onPointerUp: (e: ReactPointerEvent<SVGElement>) => end(e),
-    onPointerCancel: (e: ReactPointerEvent<SVGElement>) => end(e),
-    style: { cursor: 'grab', touchAction: 'none' } as const,
-  });
-  const end = (e: ReactPointerEvent<SVGElement>) => {
-    if (drag.current?.pointerId !== e.pointerId) return;
-    drag.current = null;
+  const pressHandlers = (target: { player?: Id; index?: number }, movable: boolean) => {
+    const mine = (e: ReactPointerEvent<SVGElement>) => {
+      const cur = press.current;
+      return cur && cur.pointerId === e.pointerId && cur.player === target.player && cur.index === target.index ? cur : null;
+    };
+    return {
+      onPointerDown: (e: ReactPointerEvent<SVGElement>) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        press.current = { ...target, pointerId: e.pointerId, start: toField(e.clientX, e.clientY), moved: false, dragging: movable };
+        if (movable) props.onDragStart?.();
+      },
+      onPointerMove: (e: ReactPointerEvent<SVGElement>) => {
+        const cur = mine(e);
+        if (!cur) return;
+        const to = toField(e.clientX, e.clientY);
+        if (!to) return;
+        if (!cur.moved && (!cur.start || Math.hypot(to.x - cur.start.x, to.y - cur.start.y) >= TAP_SLOP)) cur.moved = true;
+        if (!cur.moved || !cur.dragging || target.player === undefined) return;
+        if (target.index === undefined) props.onPlayerMove?.(target.player, to);
+        else props.onPointMove?.(target.player, target.index, to);
+      },
+      onPointerUp: (e: ReactPointerEvent<SVGElement>) => {
+        const cur = mine(e);
+        if (!cur) return;
+        release(e);
+        finish();
+        if (cur.moved) return;
+        if (target.player === undefined) { if (cur.start) props.onFieldTap?.(cur.start); }
+        else if (target.index === undefined) props.onPlayerTap?.(target.player);
+        else props.onPointTap?.(target.player, target.index);
+      },
+      onPointerCancel: (e: ReactPointerEvent<SVGElement>) => { if (mine(e)) { release(e); finish(); } },
+      onLostPointerCapture: (e: ReactPointerEvent<SVGElement>) => { if (mine(e)) finish(); },
+      style: { cursor: movable ? 'grab' : 'pointer', touchAction: 'none' } as const,
+    };
+  };
+  const release = (e: ReactPointerEvent<SVGElement>) => {
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    props.onDragEnd?.();
+  };
+  const playerHandlers = (id: Id) => {
+    const movable = canMovePlayers && !(lockQ && id === 'Q');
+    return movable || (!readOnly && props.onPlayerTap) ? pressHandlers({ player: id }, movable) : {};
   };
 
   return (
@@ -159,9 +222,13 @@ export function Field(props: FieldProps) {
       aria-label={label ?? t('field.label')}
     >
       <Turf d={d} />
+      {/* Taps on the empty field land here; routes let them through, players and handles sit on top. */}
+      {fieldTap && (
+        <rect x={view.x} y={view.y} width={view.width} height={view.height} fill="transparent" data-field-hit="" {...pressHandlers({}, false)} />
+      )}
 
       {geometry && (
-        <>
+        <g pointerEvents={fieldTap ? 'none' : undefined}>
           {geometry.motion && <Route id={geometry.motion.player} points={geometry.motion.path} end="arrow" dashed />}
           {IDS.map((id) => {
             const r = geometry.routes[id];
@@ -194,7 +261,7 @@ export function Field(props: FieldProps) {
             const at = starAt(last);
             return <text key={id} x={at.x} y={at.y} fontSize={1.6} fontWeight={700} fill="var(--field-star)" data-star={i + 1}>{`★${i + 1}`}</text>;
           })}
-        </>
+        </g>
       )}
 
       {defense?.swap && <Defenders defenders={defense.swap} offense={players} ghost />}
@@ -204,25 +271,32 @@ export function Field(props: FieldProps) {
         const p = players[id];
         return (
           <g key={id} data-player={id}>
+            {selected?.player === id && selected.index === undefined && (
+              <circle cx={p.x} cy={-p.y} r={1.35} fill="none" stroke="var(--foreground)" strokeWidth={0.18} pointerEvents="none" data-selected="" />
+            )}
             <circle
               cx={p.x} cy={-p.y} r={0.9} fill={playerColour(id)} stroke="var(--field-turf)" strokeWidth={0.12}
-              {...(canMovePlayers && !(lockQ && id === 'Q') ? dragHandlers(id) : {})}
+              {...playerHandlers(id)}
             />
             <text x={p.x} y={-p.y + 0.38} textAnchor="middle" fontSize={1.1} fontWeight={700} fill="var(--player-ink)" pointerEvents="none">{id}</text>
           </g>
         );
       })}
 
-      {geometry && canMovePoints && IDS.map((id) => geometry.routes[id]?.points.map((q, i) => i === 0 ? null : (
-        <circle
-          key={`${id}-${i}`}
-          className="handle"
-          cx={q.x} cy={-q.y} r={0.8}
-          fill={playerColour(id)} fillOpacity={0.25} stroke={playerColour(id)} strokeWidth={0.1}
-          data-player={id} data-index={i}
-          {...dragHandlers(id, i)}
-        />
-      )))}
+      {geometry && canMovePoints && IDS.map((id) => geometry.routes[id]?.points.map((q, i) => {
+        if (i === 0) return null;
+        const on = selected?.player === id && selected.index === i;
+        return (
+          <circle
+            key={`${id}-${i}`}
+            className="handle"
+            cx={q.x} cy={-q.y} r={0.8}
+            fill={playerColour(id)} fillOpacity={on ? 1 : 0.25} stroke={playerColour(id)} strokeWidth={0.1}
+            data-player={id} data-index={i} data-selected={on ? '' : undefined}
+            {...pressHandlers({ player: id, index: i }, true)}
+          />
+        );
+      }))}
     </svg>
   );
 }

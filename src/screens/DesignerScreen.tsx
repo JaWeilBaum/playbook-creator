@@ -7,6 +7,7 @@ import { useSessionContext } from '@/components/SessionProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { appendRoutePoint } from '@/core/draw';
 import { isCustom, movePlayer, moveRoutePoint } from '@/core/edit';
 import { fieldView } from '@/core/fieldDraw';
 import { buildPaths } from '@/core/geometry';
@@ -14,8 +15,10 @@ import { isDrawn } from '@/core/play';
 import { applyHotRule } from '@/core/hot';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { t, type TextKey } from '@/i18n/en';
+import type { Pt } from '@/types';
 import {
-  beginEdit, endEdit, flip, newPlay, redo, resetRoutes, savePlay, setBlitz, setPlay, setSpot, undo, useDesigner, type Blitz,
+  beginEdit, designer, endEdit, flip, newPlay, redo, resetRoutes, savePlay, select, setBlitz, setPlay, setSpot, setTool, undo, useDesigner,
+  type Blitz, type Tool,
 } from '@/state/designer';
 import { CallBox } from './designer/CallBox';
 import { NameBox } from './designer/NameBox';
@@ -24,6 +27,7 @@ import { DetailsPanel } from './designer/DetailsPanel';
 import { SetupPanel } from './designer/SetupPanel';
 
 const BLITZ: Blitz[] = ['off', 'L', 'R', 'both'];
+const TOOLS: Tool[] = ['move', 'route', 'motion', 'exchange'];
 /** Below this width the side panels move into sheets, so the field gets the room. */
 const WIDE = '(min-width: 1024px)';
 
@@ -40,6 +44,27 @@ function BlitzToggle() {
         {BLITZ.map((b) => (
           <ToggleGroupItem key={b} value={b} className="px-2.5 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
             {t(`designer.blitz.${b}` as TextKey)}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
+/** Draw mode: what a tap or drag on the field does. */
+function ToolToggle() {
+  const { tool } = useDesigner();
+  const labelId = useId();
+  return (
+    <div className="flex items-center gap-2">
+      <span id={labelId} className="hidden text-xs whitespace-nowrap text-muted-foreground @3xl:inline">{t('designer.tool')}</span>
+      <ToggleGroup
+        type="single" variant="outline" size="sm" aria-labelledby={labelId} title={t('designer.tool')}
+        value={tool} onValueChange={(v) => { if (v) setTool(v as Tool); }}
+      >
+        {TOOLS.map((k) => (
+          <ToggleGroupItem key={k} value={k} className="px-2.5 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
+            {t(`designer.tool.${k}` as TextKey)}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -99,13 +124,20 @@ function PanelSheet({ side, title, description, icon, children }: { side: 'left'
 
 /** The field with the current play (or its blitz preview); drag players and route points to edit. A drawn play can move its QB too. */
 function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
-  const { play, spot, blitz } = useDesigner();
+  const { play, spot, blitz, tool: chosen, selected } = useDesigner();
   const geometry = useMemo(() => {
     const shown = blitz === 'off' ? play : { ...play, assignments: applyHotRule(play, blitz) };
     return buildPaths(shown, spot);
   }, [play, spot, blitz]);
   const view = fieldView(spot);
   const editable = blitz === 'off'; // dragging only edits the real play, never the blitz preview
+  const tool: Tool = drawn ? chosen : 'move'; // tools only apply to drawn plays
+  const move = editable && tool === 'move';
+  const route = editable && tool === 'route';
+  const appendPoint = (to: Pt) => {
+    const sel = designer().selected;
+    if (sel) setPlay((p) => appendRoutePoint(p, sel.player, to, spot));
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pb-3">
       {/* As large as fits, keeping the field's aspect ratio. */}
@@ -113,8 +145,12 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
         <div className="relative" style={{ width: `min(100cqw, calc(100cqh * ${view.width / view.height}))` }}>
           <Field
             players={geometry.players} d={spot} geometry={geometry} progression={play.read.progression}
-            onPointMove={editable ? (player, index, to) => setPlay((p) => moveRoutePoint(p, player, index, to, spot)) : undefined}
-            onPlayerMove={editable ? (player, to) => setPlay((p) => movePlayer(p, player, to)) : undefined}
+            onPointMove={move || route ? (player, index, to) => setPlay((p) => moveRoutePoint(p, player, index, to, spot)) : undefined}
+            onPlayerMove={move ? (player, to) => setPlay((p) => movePlayer(p, player, to)) : undefined}
+            onPointTap={move && drawn ? (player, index) => select({ player, index }) : undefined}
+            onPlayerTap={route ? (player) => select({ player }) : undefined}
+            onFieldTap={route ? appendPoint : move && drawn ? () => select(undefined) : undefined}
+            selected={drawn ? selected : undefined}
             onDragStart={beginEdit} onDragEnd={endEdit} lockQ={!drawn}
             className="h-auto w-full rounded-lg border shadow-sm"
           />
@@ -123,7 +159,7 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
           )}
         </div>
       </div>
-      <p className="text-center text-xs text-muted-foreground">{t('designer.dragHint')}</p>
+      <p className="text-center text-xs text-muted-foreground">{t(tool === 'route' ? 'designer.routeHint' : 'designer.dragHint')}</p>
     </div>
   );
 }
@@ -180,7 +216,7 @@ export function DesignerScreen() {
           <Button type="button" variant="outline" size="sm" onClick={redo} disabled={!canRedo} aria-label={t('designer.redo')} title={t('designer.redo')}>
             <Redo2 />
           </Button>
-          {!drawn && <BlitzToggle />}
+          {drawn ? <ToolToggle /> : <BlitzToggle />}
           <BallSpot />
           {!wide && (
             <div className="ml-auto">
