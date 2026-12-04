@@ -4,6 +4,11 @@ import { formationQDepth, resolveFormation } from './formation';
 import { resolveRun, runById } from './runs';
 import type { Assignment, Exchange, Play, Playbook } from '../types';
 
+/** A play drawn by hand: explicit alignment, custom routes and a drawn motion path; nothing is generated. */
+export function isDrawn(p: Pick<Play, 'source'>): boolean {
+  return p.source.kind === 'custom';
+}
+
 interface Generated { assignments: Assignment[]; exchanges: Exchange[]; warnings: string[]; motion?: Play['motion'] }
 
 /** Assignments and exchanges generated from the play's source, motion-independent set alignment, and tags. Manual edits are dropped. */

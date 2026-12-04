@@ -3,6 +3,7 @@ import { resolveConcept } from '../src/core/concept';
 import { resolveFormation } from '../src/core/formation';
 import { buildPaths } from '../src/core/geometry';
 import { MOTIONS, motionPath } from '../src/core/motion';
+import { isDrawn } from '../src/core/play';
 import type { Play } from '../src/types';
 
 const at = (x: number, y: number) => ({ x, y });
@@ -100,5 +101,67 @@ describe('choice route branches', () => {
   });
   test('other routes have no branches', () => {
     expect(buildPaths(geo('Deuce', 'mesh')).routes.Z!.branches).toBeUndefined();
+  });
+});
+
+describe('drawn plays', () => {
+  const alignment = { Q: at(0, -5), C: at(0, 0), X: at(-10, 0), Y: at(4, -1), Z: at(10, 0) };
+  const drawn = (extra: Partial<Play> = {}) => ({
+    formation: 'No Such Formation', strength: 'R' as const, source: { kind: 'custom' as const },
+    alignment, assignments: [] as Play['assignments'], ...extra,
+  });
+
+  test('isDrawn is true only for custom-source plays', () => {
+    expect(isDrawn({ source: { kind: 'custom' } })).toBe(true);
+    expect(isDrawn({ source: { kind: 'concept', id: 'mesh' } })).toBe(false);
+  });
+  test('drawn play draws from alignment even with an unknown formation', () => {
+    const g = buildPaths(drawn());
+    expect(g.players).toEqual(alignment);
+  });
+  test('drawn play with a missing alignment id does not throw; the player sits at the ball', () => {
+    const { Z: _z, ...partial } = alignment;
+    const g = buildPaths(drawn({ alignment: partial }));
+    expect(g.players.Z).toEqual(at(0, 0));
+  });
+  test('motion path: dashed path from set position, route starts at its end', () => {
+    const g = buildPaths(drawn({
+      motion: { type: 'Custom', player: 'Y', path: [at(4, -3), at(-2, -3)] },
+      assignments: [{ player: 'Y', custom: [at(-2, 5)] }],
+    }));
+    expect(g.motion).toEqual({ player: 'Y', path: [at(4, -1), at(4, -3), at(-2, -3)] });
+    expect(g.routes.Y!.points).toEqual([at(-2, -3), at(-2, 5)]);
+    expect(g.players.Y).toEqual(at(4, -1));
+  });
+  test('motion with an empty path draws no motion', () => {
+    const g = buildPaths(drawn({
+      motion: { type: 'Custom', player: 'Y', path: [] },
+      assignments: [{ player: 'Y', custom: [at(4, 5)] }],
+    }));
+    expect(g.motion).toBeUndefined();
+    expect(g.routes.Y!.points[0]).toEqual(at(4, -1));
+  });
+  test('custom route uses assignment end and carrier', () => {
+    const g = buildPaths(drawn({
+      assignments: [
+        { player: 'X', custom: [at(-10, 5)], end: 'stop', carrier: true },
+        { player: 'Z', custom: [at(10, 5)] },
+      ],
+    }));
+    expect(g.routes.X).toMatchObject({ end: 'stop', carrier: true, custom: true });
+    expect(g.routes.Z).toMatchObject({ end: 'arrow', carrier: false });
+  });
+  test('an assignment with no custom points draws no route', () => {
+    const g = buildPaths(drawn({ assignments: [{ player: 'X', custom: [] }] }));
+    expect(g.routes.X).toBeUndefined();
+  });
+  test('custom points are clipped to the end zone for the given d', () => {
+    const g = buildPaths(drawn({ assignments: [{ player: 'X', custom: [at(-10, 30)] }] }), 8);
+    expect(g.routes.X!.points.at(-1)).toEqual(at(-10, 17.5));
+  });
+  test('custom points on generated plays are clipped too', () => {
+    const base = geo('Deuce', 'slant');
+    const as = base.assignments.map((a) => (a.player === 'Z' ? { ...a, custom: [at(11, 40)] } : a));
+    expect(buildPaths({ ...base, assignments: as }, 8).routes.Z!.points.at(-1)).toEqual(at(11, 17.5));
   });
 });
