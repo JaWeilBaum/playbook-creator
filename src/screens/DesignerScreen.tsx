@@ -7,7 +7,7 @@ import { useSessionContext } from '@/components/SessionProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { appendRoutePoint } from '@/core/draw';
+import { appendMotionPoint, appendRoutePoint, moveMotionPoint } from '@/core/draw';
 import { isCustom, movePlayer, moveRoutePoint } from '@/core/edit';
 import { fieldView } from '@/core/fieldDraw';
 import { buildPaths } from '@/core/geometry';
@@ -29,6 +29,10 @@ import { SetupPanel } from './designer/SetupPanel';
 
 const BLITZ: Blitz[] = ['off', 'L', 'R', 'both'];
 const TOOLS: Tool[] = ['move', 'route', 'motion', 'exchange'];
+/** The hint under the field for each tool. */
+const HINTS: Record<Tool, TextKey> = {
+  move: 'designer.dragHint', route: 'designer.routeHint', motion: 'designer.motionHint', exchange: 'designer.otherToolHint',
+};
 /** Below this width the side panels move into sheets, so the field gets the room. */
 const WIDE = '(min-width: 1024px)';
 
@@ -135,6 +139,7 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
   const tool: Tool = drawn ? chosen : 'move'; // tools only apply to drawn plays
   const move = editable && tool === 'move';
   const route = editable && tool === 'route';
+  const motion = editable && tool === 'motion';
   const appendPoint = (to: Pt) => {
     const sel = designer().selected;
     if (sel) setPlay((p) => appendRoutePoint(p, sel.player, to, spot));
@@ -144,7 +149,20 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
     if (designer().selected?.player === player) appendPoint(to);
     else select({ player });
   };
-  const hint: TextKey = tool === 'route' ? 'designer.routeHint' : tool === 'move' ? 'designer.dragHint' : 'designer.otherToolHint';
+  // Motion tool: C cannot go in motion, so a tap on C changes nothing.
+  const motionPlayerTap = (player: Id) => { if (player !== 'C') select({ player }); };
+  const appendMotion = (to: Pt) => {
+    const sel = designer().selected;
+    if (sel) setPlay((p) => appendMotionPoint(p, sel.player, to));
+  };
+  // A tap on a motion handle extends the selected motion there; otherwise it picks the player in motion.
+  const motionPointTap = (_index: number, at: Pt) => {
+    const mover = designer().play.motion?.player;
+    if (!mover) return;
+    if (designer().selected?.player === mover) appendMotion(at);
+    else select({ player: mover });
+  };
+  const hint = HINTS[tool];
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pb-3">
       {/* As large as fits, keeping the field's aspect ratio. */}
@@ -153,10 +171,12 @@ function Stage({ custom, drawn }: { custom: boolean; drawn: boolean }) {
           <Field
             players={geometry.players} d={spot} geometry={geometry} progression={play.read.progression}
             onPointMove={move || route ? (player, index, to) => setPlay((p) => moveRoutePoint(p, player, index, to, spot)) : undefined}
+            onMotionPointMove={(move && drawn) || motion ? (index, to) => setPlay((p) => moveMotionPoint(p, index, to)) : undefined}
+            onMotionPointTap={motion ? motionPointTap : undefined}
             onPlayerMove={move ? (player, to) => setPlay((p) => movePlayer(p, player, to)) : undefined}
             onPointTap={move && drawn ? (player, index) => select({ player, index }) : route ? routePointTap : undefined}
-            onPlayerTap={route ? (player) => select({ player }) : undefined}
-            onFieldTap={route ? appendPoint : move && drawn ? () => select(undefined) : undefined}
+            onPlayerTap={route ? (player) => select({ player }) : motion ? motionPlayerTap : undefined}
+            onFieldTap={route ? appendPoint : motion ? appendMotion : move && drawn ? () => select(undefined) : undefined}
             selected={drawn ? selected : undefined}
             onDragStart={beginEdit} onDragEnd={endEdit} lockQ={!drawn}
             className="h-auto w-full rounded-lg border shadow-sm"

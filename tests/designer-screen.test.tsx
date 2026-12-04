@@ -8,7 +8,8 @@ import { DesignerScreen } from '@/screens/DesignerScreen';
 import { parseCall } from '@/core/call';
 import { createPlay } from '@/core/play';
 import { emptyPlaybook, serializePlaybook } from '@/core/playbook';
-import { designer, openPlay, resetDesigner, select as selectPart } from '@/state/designer';
+import { designer, openPlay, resetDesigner, select as selectPart, setPlay } from '@/state/designer';
+import { buildPaths } from '@/core/geometry';
 import { Session } from '@/state/session';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
 
@@ -636,15 +637,96 @@ test('Route tool: a tap on a handle of the selected route adds a point there; an
   expect(z()).toHaveLength(n + 1);
 });
 
-test('Motion and Exchange tools show a neutral hint', async () => {
+test('the Motion tool has its own hint; Exchange shows the neutral one', async () => {
   const { user } = open();
   await pick(user, 'Play type', 'Draw');
   expect(screen.getByText('Drag a player or the circles on a route to change them.')).toBeInTheDocument();
-  for (const name of ['Motion', 'Exchange']) {
-    await user.click(within(screen.getByRole('radiogroup', { name: 'Tool' })).getByRole('radio', { name }));
-    expect(screen.queryByText('Drag a player or the circles on a route to change them.')).toBeNull();
-    expect(screen.getByText('Choose Move to drag players or Route to draw routes.')).toBeInTheDocument();
-  }
+  await user.click(within(screen.getByRole('radiogroup', { name: 'Tool' })).getByRole('radio', { name: 'Motion' }));
+  expect(screen.getByText('Tap a player, then tap the field behind the line to draw its motion.')).toBeInTheDocument();
+  expect(screen.queryByText('Choose Move to drag players or Route to draw routes.')).toBeNull();
+  await user.click(within(screen.getByRole('radiogroup', { name: 'Tool' })).getByRole('radio', { name: 'Exchange' }));
+  expect(screen.queryByText('Drag a player or the circles on a route to change them.')).toBeNull();
+  expect(screen.getByText('Choose Move to drag players or Route to draw routes.')).toBeInTheDocument();
+});
+
+const tapAt = (el: Element, x: number, y: number) => {
+  fireEvent.pointerDown(el, { pointerId: 1, clientX: x, clientY: y });
+  fireEvent.pointerUp(el, { pointerId: 1, clientX: x, clientY: y });
+};
+const playerCircle = (id: string) => svg().querySelector(`g[data-player="${id}"] circle`)!;
+const motionTool = (user: User) => user.click(within(screen.getByRole('radiogroup', { name: 'Tool' })).getByRole('radio', { name: 'Motion' }));
+
+test('Motion tool: tap Y, tap the field → dashed motion and Y\'s route starts at the new point', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  await motionTool(user);
+  identityCtm();
+  expect(svg().querySelectorAll('.handle')).toHaveLength(0); // route handles belong to Move and Route
+  tapAt(playerCircle('C'), 0, 0);
+  expect(designer().selected).toBeUndefined(); // C cannot go in motion
+  tapAt(playerCircle('Y'), playerX('Y'), 0);
+  expect(designer().selected).toEqual({ player: 'Y' });
+  const before = designer().play;
+  tapAt(svg().querySelector('[data-field-hit]')!, 3, 2);
+  expect(designer().play.motion).toEqual({ type: 'Custom', player: 'Y', path: [{ x: 3, y: -2 }] });
+  expect(svg().querySelector('path[data-route="Y"][stroke-dasharray]')).not.toBeNull();
+  expect(buildPaths(designer().play, designer().spot).routes.Y!.points[0]).toEqual({ x: 3, y: -2 });
+  expect(svg().querySelector('.motion-handle[data-motion-index="1"]')).not.toBeNull();
+  tapAt(svg().querySelector('[data-field-hit]')!, 1, 3);
+  expect(designer().play.motion!.path).toEqual([{ x: 3, y: -2 }, { x: 1, y: -3 }]);
+  tapAt(playerCircle('C'), 0, 0);
+  expect(designer().selected).toEqual({ player: 'Y' }); // still Y
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.motion!.path).toEqual([{ x: 3, y: -2 }]);
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play).toEqual(before);
+});
+
+test('motion handles drag in the Move and Motion tools, one undo step per drag', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  act(() => setPlay((p) => ({ ...p, motion: { type: 'Custom', player: 'Y', path: [{ x: 3, y: -2 }, { x: 1, y: -3 }] } })));
+  identityCtm();
+  drag(svg().querySelector('.motion-handle[data-motion-index="2"]')!, -2, 4);
+  expect(designer().play.motion!.path).toEqual([{ x: 3, y: -2 }, { x: -2, y: -4 }]);
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.motion!.path).toEqual([{ x: 3, y: -2 }, { x: 1, y: -3 }]);
+  await motionTool(user);
+  drag(svg().querySelector('.motion-handle[data-motion-index="1"]')!, 4, 1);
+  expect(designer().play.motion!.path).toEqual([{ x: 4, y: -1 }, { x: 1, y: -3 }]);
+});
+
+test('Motion tool: a tap on a motion handle extends the selected motion there; otherwise it selects the player in motion', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  act(() => setPlay((p) => ({ ...p, motion: { type: 'Custom', player: 'Y', path: [{ x: 3, y: -2 }, { x: 1, y: -3 }] } })));
+  await motionTool(user);
+  identityCtm();
+  act(() => selectPart({ player: 'Z' }));
+  const last = () => svg().querySelector('.motion-handle[data-motion-index="2"]')!;
+  tapAt(last(), 1, 3);
+  expect(designer().selected).toEqual({ player: 'Y' });
+  expect(designer().play.motion!.path).toHaveLength(2);
+  tapAt(last(), 1.5, 3);
+  expect(designer().play.motion!.path).toEqual([{ x: 3, y: -2 }, { x: 1, y: -3 }, { x: 1.5, y: -3 }]);
+});
+
+test('Remove last motion point and Clear motion, shown for the player in motion', async () => {
+  const { user } = open();
+  await pick(user, 'Play type', 'Draw');
+  act(() => setPlay((p) => ({ ...p, motion: { type: 'Custom', player: 'Y', path: [{ x: 3, y: -2 }, { x: 1, y: -3 }] } })));
+  act(() => selectPart({ player: 'Z' }));
+  expect(within(drawPanel()).queryByRole('button', { name: 'Clear motion' })).toBeNull();
+  act(() => selectPart({ player: 'Y' }));
+  expect(within(drawPanel()).getByRole('heading', { name: 'Motion' })).toBeInTheDocument();
+  await user.click(within(drawPanel()).getByRole('button', { name: 'Remove last motion point' }));
+  expect(designer().play.motion!.path).toEqual([{ x: 3, y: -2 }]);
+  await user.click(within(drawPanel()).getByRole('button', { name: 'Clear motion' }));
+  expect(designer().play.motion).toBeUndefined();
+  expect(svg().querySelector('.motion-handle')).toBeNull();
+  expect(within(drawPanel()).queryByRole('button', { name: 'Clear motion' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(designer().play.motion!.path).toEqual([{ x: 3, y: -2 }]);
 });
 
 const zRoute = () => designer().play.assignments.find((a) => a.player === 'Z')!;

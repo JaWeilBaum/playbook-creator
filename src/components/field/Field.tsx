@@ -23,6 +23,10 @@ export interface FieldProps {
   progression?: Id[];
   /** Called while a route point handle is dragged; `to` is in field yards. */
   onPointMove?: (player: Id, index: number, to: Pt) => void;
+  /** Called while a motion point handle is dragged (handles drawn only when given); `index` counts from 1 (0 is the set position). */
+  onMotionPointMove?: (index: number, to: Pt) => void;
+  /** A tap on a motion point handle; `at` is where it was tapped, in field yards. */
+  onMotionPointTap?: (index: number, at: Pt) => void;
   /** Called while a player circle (C, X, Y, Z; Q only with `lockQ={false}`) is dragged; `to` is in field yards. */
   onPlayerMove?: (player: Id, to: Pt) => void;
   /** Called when a drag of any handle starts (pointer down). */
@@ -120,10 +124,13 @@ function Defenders({ defenders, offense, ghost }: { defenders: DefPlayer[]; offe
 /** Moving less than this (yards) between press and release is a tap, not a drag. */
 const TAP_SLOP = 0.3;
 
-/** A pressed element: a player (no index), a route point (index), or the empty field (player undefined). */
-interface Press {
+/** A pressed element: a player (no index), a route point (index), a motion point (motion, index), or the empty field (none). */
+interface Target {
   player?: Id;
   index?: number;
+  motion?: boolean;
+}
+interface Press extends Target {
   pointerId: number;
   /** Where the press started (field yards); unknown without a screen matrix. */
   start?: Pt;
@@ -143,6 +150,7 @@ export function Field(props: FieldProps) {
 
   const canMovePoints = !readOnly && !!props.onPointMove;
   const canMovePlayers = !readOnly && !!props.onPlayerMove;
+  const canMoveMotion = !readOnly && !!props.onMotionPointMove;
   const fieldTap = !readOnly ? props.onFieldTap : undefined;
 
   /** Removes the window listeners of the current press. */
@@ -164,11 +172,12 @@ export function Field(props: FieldProps) {
   useEffect(() => {
     const cur = press.current;
     if (!cur) return;
-    const ok = cur.player === undefined ? fieldTapOn
-      : cur.index !== undefined ? canMovePoints
-        : cur.dragging ? canMovePlayers : playerTapOn;
+    const ok = cur.motion ? canMoveMotion
+      : cur.player === undefined ? fieldTapOn
+        : cur.index !== undefined ? canMovePoints
+          : cur.dragging ? canMovePlayers : playerTapOn;
     if (!ok) finish();
-  }, [canMovePlayers, canMovePoints, fieldTapOn, playerTapOn]);
+  }, [canMoveMotion, canMovePlayers, canMovePoints, fieldTapOn, playerTapOn]);
   useEffect(() => finish, []);
 
   const toField = (x: number, y: number): Pt | undefined => {
@@ -178,10 +187,11 @@ export function Field(props: FieldProps) {
 
   // Handlers are rebuilt every render, so a press always reports to the current callbacks.
   // Pointer capture keeps move/up events on the pressed element, even off the field; React keeps that element across re-renders.
-  const pressHandlers = (target: { player?: Id; index?: number }, movable: boolean) => {
+  const pressHandlers = (target: Target, movable: boolean) => {
     const mine = (e: ReactPointerEvent<SVGElement>) => {
       const cur = press.current;
-      return cur && cur.pointerId === e.pointerId && cur.player === target.player && cur.index === target.index ? cur : null;
+      return cur && cur.pointerId === e.pointerId && cur.player === target.player && cur.index === target.index && !!cur.motion === !!target.motion
+        ? cur : null;
     };
     return {
       onPointerDown: (e: ReactPointerEvent<SVGElement>) => {
@@ -206,9 +216,12 @@ export function Field(props: FieldProps) {
         const to = toField(e.clientX, e.clientY);
         if (!to) return;
         if (!cur.moved && (!cur.start || Math.hypot(to.x - cur.start.x, to.y - cur.start.y) >= TAP_SLOP)) cur.moved = true;
-        if (!cur.moved || !cur.dragging || target.player === undefined) return;
-        if (target.index === undefined) props.onPlayerMove?.(target.player, to);
-        else props.onPointMove?.(target.player, target.index, to);
+        if (!cur.moved || !cur.dragging) return;
+        if (target.motion) props.onMotionPointMove?.(target.index!, to);
+        else if (target.player !== undefined) {
+          if (target.index === undefined) props.onPlayerMove?.(target.player, to);
+          else props.onPointMove?.(target.player, target.index, to);
+        }
       },
       onPointerUp: (e: ReactPointerEvent<SVGElement>) => {
         const cur = mine(e);
@@ -216,7 +229,8 @@ export function Field(props: FieldProps) {
         release(e);
         finish();
         if (cur.moved) return;
-        if (target.player === undefined) { if (cur.start) props.onFieldTap?.(cur.start); }
+        if (target.motion) { if (cur.start) props.onMotionPointTap?.(target.index!, cur.start); }
+        else if (target.player === undefined) { if (cur.start) props.onFieldTap?.(cur.start); }
         else if (target.index === undefined) props.onPlayerTap?.(target.player);
         else if (cur.start) props.onPointTap?.(target.player, target.index, cur.start);
       },
@@ -318,6 +332,18 @@ export function Field(props: FieldProps) {
           />
         );
       }))}
+
+      {/* Motion handles: like route handles, with a dashed outline. Path index 0 is the set position. */}
+      {geometry?.motion && canMoveMotion && geometry.motion.path.map((q, i) => i === 0 ? null : (
+        <circle
+          key={`motion-${i}`}
+          className="motion-handle"
+          cx={q.x} cy={-q.y} r={0.8}
+          fill={playerColour(geometry.motion!.player)} fillOpacity={0.25} stroke={playerColour(geometry.motion!.player)} strokeWidth={0.1} strokeDasharray="0.3 0.2"
+          data-motion-index={i}
+          {...pressHandlers({ motion: true, index: i }, true)}
+        />
+      ))}
     </svg>
   );
 }
