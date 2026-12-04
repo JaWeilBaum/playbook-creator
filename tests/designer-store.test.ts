@@ -11,7 +11,7 @@ import { Session } from '@/state/session';
 import type { Play } from '@/types';
 import {
   applyCall, beginEdit, changeCall, designer, endEdit, enterDraw, flip, leaveDraw, formationRenamed, formationsReplaced, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
-  select, setName, setPlay, setQDepth, setSpot, setTool, subscribe, undo, useDesigner,
+  select, setName, setPlay, setQDepth, setSpot, setTool, subscribe, undo, unsavedDrawing, useDesigner,
 } from '@/state/designer';
 import { movePlayer } from '@/core/edit';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
@@ -568,3 +568,25 @@ test('formationsReplaced freezes at the default spot (25), like deleteFormation,
 function list5() {
   return [{ name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } }];
 }
+
+describe('unsavedDrawing', () => {
+  test('a generated draft is never an unsaved drawing', () => {
+    expect(unsavedDrawing(emptyPlaybook())).toBe(false);
+  });
+  test('a drawn draft is unsaved until it is saved, and again after a change', () => {
+    const session = newSession();
+    enterDraw();
+    expect(unsavedDrawing(session.playbook)).toBe(true);
+    savePlay(session);
+    expect(unsavedDrawing(session.playbook)).toBe(false);
+    setName('Banana');
+    expect(unsavedDrawing(session.playbook)).toBe(true);
+  });
+  test('a saved drawn play opened unchanged is not unsaved', () => {
+    const saved = { ...freezePlay(mk('p004', 'Deuce Right – Mesh')), name: 'Banana' };
+    const pb = { ...emptyPlaybook(), plays: [saved] };
+    openPlay(saved);
+    expect(unsavedDrawing(pb)).toBe(false);
+    expect(unsavedDrawing(emptyPlaybook())).toBe(true); // its saved copy is gone
+  });
+});

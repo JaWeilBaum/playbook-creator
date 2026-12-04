@@ -8,6 +8,7 @@ import { createPlay } from '@/core/play';
 import { emptyPlaybook } from '@/core/playbook';
 import { PlaybookScreen } from '@/screens/PlaybookScreen';
 import { Session } from '@/state/session';
+import { designer, enterDraw, openPlay, resetDesigner, savePlay } from '@/state/designer';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
 
 const mk = (id: string, text: string, extra: object = {}) => {
@@ -39,7 +40,7 @@ const menu = async (user: User, cardName: string | RegExp, item: string) => {
   await user.click(await screen.findByRole('menuitem', { name: item }));
 };
 
-beforeEach(() => { location.hash = ''; });
+beforeEach(() => { location.hash = ''; resetDesigner(); });
 afterEach(() => { window.dispatchEvent(new Event('afterprint')); vi.restoreAllMocks(); });
 
 test('shows a heading and a card per play with its diagram, number, call and badges', () => {
@@ -166,4 +167,43 @@ test('the formation filter offers a deleted formation that drawn plays still nam
   const { user } = open([...defaultPlays(), drawn]);
   await pick(user, 'Formation', 'Gone');
   expect(cards()).toEqual(['Banana']);
+  await pick(user, 'Formation', 'All'); // filters are remembered between visits
+});
+
+test('opening a play over an unsaved drawing asks first; Cancel keeps the drawing', async () => {
+  const { user } = open();
+  act(() => enterDraw());
+  const drawing = designer().play;
+  await user.click(within(card(/Flood/)).getByRole('button', { name: 'Open' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Discard your drawing?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(designer().play).toBe(drawing);
+  expect(location.hash).toBe('');
+});
+
+test('confirming opens the play over the unsaved drawing', async () => {
+  const { user } = open();
+  act(() => enterDraw());
+  await menu(user, /Flood/, 'Open in Designer');
+  const dialog = await screen.findByRole('dialog', { name: 'Discard your drawing?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Open anyway' }));
+  expect(designer().play.id).toBe('p002');
+  expect(location.hash).toBe('#/designer');
+});
+
+test('a saved, unchanged drawing opens another play without asking', async () => {
+  const { session, user } = open();
+  act(() => { enterDraw(); savePlay(session); });
+  await user.click(within(card(/Flood/)).getByRole('button', { name: 'Open' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(designer().play.id).toBe('p002');
+});
+
+test('a generated draft opens another play without asking', async () => {
+  const { user } = open();
+  act(() => openPlay(mk('p009', 'Trips Left – Flood')));
+  await user.click(within(card(/Deuce Right/)).getByRole('button', { name: 'Open' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(designer().play.id).toBe('p001');
 });

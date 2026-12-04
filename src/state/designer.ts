@@ -7,7 +7,8 @@ import { t, type TextKey } from '../i18n/en';
 import { createPlay, flipPlay, isDrawn, nextPlayId, playCall, regenerate } from '../core/play';
 import { needsJetMotion } from '../core/runs';
 import { renamePlayFormation } from '../core/savedFormations';
-import type { Id, Play, SavedFormation } from '../types';
+import { canonical } from '../core/playbook';
+import type { Id, Play, Playbook, SavedFormation } from '../types';
 import { onFormationsReplaced, type Session } from './session';
 
 /** Blitz preview on the designer field: which side(s) show the hot-rule routes. */
@@ -161,6 +162,17 @@ export const setBlitz = (blitz: Blitz): void => update({ blitz });
 export const setAdviceRow = (adviceRow: string): void => update({ adviceRow });
 export const setTool = (tool: Tool): void => update({ tool });
 export const select = (selected: Selection | undefined): void => update({ selected });
+
+/**
+ * The designer holds a drawn play that opening another play would lose: never saved, its saved copy is gone,
+ * or it differs from its saved copy in `pb`. A generated play can be rebuilt from its call, so it never counts.
+ */
+export function unsavedDrawing(pb: Playbook): boolean {
+  const current = state.play;
+  if (!isDrawn(current)) return false;
+  const saved = pb.plays.find((p) => p.id === current.id);
+  return !saved || JSON.stringify(canonical(saved)) !== JSON.stringify(canonical(current));
+}
 
 /** Load an existing play into the designer (used by the Playbook screen). */
 export function openPlay(p: Play): void {
