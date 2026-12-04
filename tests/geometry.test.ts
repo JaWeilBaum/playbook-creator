@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { resolveConcept } from '../src/core/concept';
 import { resolveFormation } from '../src/core/formation';
-import { buildPaths } from '../src/core/geometry';
+import { buildPaths, setPlayers } from '../src/core/geometry';
 import { MOTIONS, motionPath } from '../src/core/motion';
 import { isDrawn } from '../src/core/play';
 import type { Play } from '../src/types';
@@ -171,5 +171,16 @@ describe('drawn plays', () => {
     const base = geo('Deuce', 'slant');
     const as = base.assignments.map((a) => (a.player === 'Z' ? { ...a, custom: [at(11, 40)] } : a));
     expect(buildPaths({ ...base, assignments: as }, 8).routes.Z!.points.at(-1)).toEqual(at(11, 17.5));
+  });
+});
+
+describe('setPlayers', () => {
+  test('a generated play resolves its formation with modifier and qDepth', () => {
+    const p = { formation: 'Deuce', strength: 'R' as const, qDepth: 4, source: { kind: 'concept' as const, id: 'mesh' } };
+    expect(setPlayers(p)).toEqual(resolveFormation('Deuce', 'R', undefined, 4));
+  });
+  test('a drawn play uses its alignment and never resolves its formation label', () => {
+    const alignment = { Q: at(0, -4), C: at(0, 0), X: at(-10, 0), Y: at(3, -1), Z: at(11, 0) };
+    expect(setPlayers({ formation: 'Gone', strength: 'R', source: { kind: 'custom' }, alignment })).toEqual(alignment);
   });
 });

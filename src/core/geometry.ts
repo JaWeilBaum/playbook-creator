@@ -61,6 +61,17 @@ export function buildPaths(
   return { players, motion: motion ? { player: play.motion!.player, path: motion.path } : undefined, routes, exchanges: play.exchanges ?? [] };
 }
 
+/**
+ * The set alignment (before motion) to number receivers from. A drawn play: its drawn alignment (its formation is
+ * only a "started from" label and may no longer exist). A generated play: its formation with modifier and Q depth.
+ */
+export function setPlayers(
+  play: Pick<Play, 'formation' | 'modifier' | 'strength' | 'qDepth' | 'source'> & { alignment?: Play['alignment'] },
+): Players {
+  if (isDrawn(play)) return buildPaths({ ...play, assignments: [] }).players;
+  return resolveFormation(play.formation, play.strength, play.modifier, play.qDepth);
+}
+
 /** Every player at the ball: the fallback for a drawn play whose alignment misses someone. */
 function blankPlayers(): Players {
   const at = () => ({ x: 0, y: 0 });
