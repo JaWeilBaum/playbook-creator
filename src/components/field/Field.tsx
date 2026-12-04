@@ -145,19 +145,30 @@ export function Field(props: FieldProps) {
   const canMovePlayers = !readOnly && !!props.onPlayerMove;
   const fieldTap = !readOnly ? props.onFieldTap : undefined;
 
-  /** Forget the press; an open drag gets its onDragEnd. */
+  /** Removes the window listeners of the current press. */
+  const detach = useRef<(() => void) | null>(null);
+
+  /** Forget the press (never a tap); an open drag gets its onDragEnd. */
   const finish = () => {
     const cur = press.current;
     press.current = null;
+    detach.current?.();
+    detach.current = null;
     if (cur?.dragging) latest.current.onDragEnd?.();
   };
 
-  // A drag whose handle stops being draggable (tool change, blitz preview) or goes away must still end.
+  // Can the pressed element still be pressed? If not (tool change, blitz preview, undo out of Draw), the press ends,
+  // so it can't block later presses. A drag also needs its handle to stay draggable.
+  const fieldTapOn = !!fieldTap;
+  const playerTapOn = !readOnly && !!props.onPlayerTap;
   useEffect(() => {
     const cur = press.current;
-    if (!cur?.dragging) return;
-    if (cur.index === undefined ? !canMovePlayers : !canMovePoints) finish();
-  }, [canMovePlayers, canMovePoints]);
+    if (!cur) return;
+    const ok = cur.player === undefined ? fieldTapOn
+      : cur.index !== undefined ? canMovePoints
+        : cur.dragging ? canMovePlayers : playerTapOn;
+    if (!ok) finish();
+  }, [canMovePlayers, canMovePoints, fieldTapOn, playerTapOn]);
   useEffect(() => finish, []);
 
   const toField = (x: number, y: number): Pt | undefined => {
@@ -178,6 +189,15 @@ export function Field(props: FieldProps) {
         if (press.current) return; // one pointer at a time: a second finger starts nothing
         e.currentTarget.setPointerCapture(e.pointerId);
         press.current = { ...target, pointerId: e.pointerId, start: toField(e.clientX, e.clientY), moved: false, dragging: movable };
+        // If the pressed element goes away, its pointerup goes elsewhere: the window still ends the press (React's handler runs first).
+        const pointerId = e.pointerId;
+        const onWindow = (ev: PointerEvent) => { if (ev.pointerId === pointerId && press.current?.pointerId === pointerId) finish(); };
+        window.addEventListener('pointerup', onWindow);
+        window.addEventListener('pointercancel', onWindow);
+        detach.current = () => {
+          window.removeEventListener('pointerup', onWindow);
+          window.removeEventListener('pointercancel', onWindow);
+        };
         if (movable) props.onDragStart?.();
       },
       onPointerMove: (e: ReactPointerEvent<SVGElement>) => {

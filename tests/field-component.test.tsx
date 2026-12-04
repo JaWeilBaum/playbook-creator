@@ -382,3 +382,58 @@ describe('<Field> one pointer at a time', () => {
     expect(onDragEnd).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('<Field> presses whose target goes away', () => {
+  const tap = (el: Element, x: number, y: number, id = 1) => {
+    fireEvent.pointerDown(el, { pointerId: id, clientX: x, clientY: y });
+    fireEvent.pointerUp(el, { pointerId: id, clientX: x, clientY: y });
+  };
+
+  test('a field press whose hit area goes away is cleared by the release on the window, without a tap', () => {
+    const onFieldTap = vi.fn();
+    const { container, rerender } = render(<Field players={players} d={25} geometry={geometry} onFieldTap={onFieldTap} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(container.querySelector('[data-field-hit]')!, { pointerId: 1, clientX: 3, clientY: -7 });
+    rerender(<Field players={players} d={25} geometry={geometry} />);
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(onFieldTap).not.toHaveBeenCalled();
+    rerender(<Field players={players} d={25} geometry={geometry} onFieldTap={onFieldTap} />);
+    tap(container.querySelector('[data-field-hit]')!, 2, -5, 2);
+    expect(onFieldTap).toHaveBeenCalledTimes(1);
+    expect(onFieldTap).toHaveBeenCalledWith({ x: 2, y: 5 });
+  });
+
+  test('a field press is cleared as soon as its hit area goes away', () => {
+    const onFieldTap = vi.fn();
+    const { container, rerender } = render(<Field players={players} d={25} geometry={geometry} onFieldTap={onFieldTap} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(container.querySelector('[data-field-hit]')!, { pointerId: 1, clientX: 3, clientY: -7 });
+    rerender(<Field players={players} d={25} geometry={geometry} />); // the release never arrives
+    rerender(<Field players={players} d={25} geometry={geometry} onFieldTap={onFieldTap} />);
+    tap(container.querySelector('[data-field-hit]')!, 2, -5, 2);
+    expect(onFieldTap).toHaveBeenCalledTimes(1);
+  });
+
+  test('a player tap press whose target stops being tappable does not block later presses', () => {
+    const onPlayerTap = vi.fn();
+    const { container, rerender } = render(<Field players={players} d={25} onPlayerTap={onPlayerTap} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(container.querySelector('g[data-player="Z"] circle')!, { pointerId: 1, clientX: 10, clientY: 0 });
+    rerender(<Field players={players} d={25} />);
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(onPlayerTap).not.toHaveBeenCalled();
+    rerender(<Field players={players} d={25} onPlayerTap={onPlayerTap} />);
+    tap(container.querySelector('g[data-player="X"] circle')!, -10, 0, 2);
+    expect(onPlayerTap).toHaveBeenCalledWith('X');
+  });
+
+  test('a pointercancel on the window clears a press', () => {
+    const onPlayerTap = vi.fn();
+    const { container } = render(<Field players={players} d={25} onPlayerTap={onPlayerTap} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(container.querySelector('g[data-player="Z"] circle')!, { pointerId: 1, clientX: 10, clientY: 0 });
+    fireEvent.pointerCancel(window, { pointerId: 1 });
+    tap(container.querySelector('g[data-player="X"] circle')!, -10, 0, 2);
+    expect(onPlayerTap.mock.calls).toEqual([['X']]);
+  });
+});
