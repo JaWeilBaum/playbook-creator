@@ -6,6 +6,7 @@ import { SessionProvider } from '@/components/SessionProvider';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { emptyPlaybook, serializePlaybook } from '@/core/playbook';
 import { SettingsScreen } from '@/screens/SettingsScreen';
+import { applyCall, designer, resetDesigner } from '@/state/designer';
 import { Session } from '@/state/session';
 import type { Play, SavedFormation } from '@/types';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
@@ -246,4 +247,84 @@ test('the app shows the settings screen and feedback appears as a toast', async 
     return el as HTMLElement;
   });
   expect(toaster).toHaveTextContent(/token/i);
+});
+
+const players: SavedFormation['players'] = { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } };
+const withFormations = (s: Session, ...names: string[]) => {
+  const r = s.importText(serializePlaybook({
+    ...emptyPlaybook(),
+    formations: names.map((name) => ({ name, players })),
+    plays: [{ ...play('a', 'Empty Right – Mesh'), formation: 'Empty', source: { kind: 'concept', id: 'mesh' } }, play('b')],
+  }));
+  if (!r.ok) throw new Error(r.error);
+};
+const formationsCard = () => screen.getByText('Formations', { selector: '[data-slot="card-title"]' }).closest('[data-slot="card"]') as HTMLElement;
+
+test('lists saved formations', () => {
+  const { s } = setup();
+  withFormations(s, 'Empty', 'Nub');
+  show(s);
+  const card = within(formationsCard());
+  expect(card.getByRole('img', { name: 'Empty' })).toBeInTheDocument();
+  expect(card.getByRole('img', { name: 'Nub' })).toBeInTheDocument();
+  expect(card.getByText('Empty')).toBeInTheDocument();
+  expect(card.getByRole('button', { name: 'Rename Nub' })).toBeInTheDocument();
+});
+
+test('shows an empty state when the playbook has no saved formations', () => {
+  const { s } = setup();
+  show(s);
+  expect(within(formationsCard()).getByText(/No saved formations yet/)).toBeInTheDocument();
+  expect(within(formationsCard()).queryByRole('img')).toBeNull();
+});
+
+test('renaming updates the list', async () => {
+  const user = userEvent.setup();
+  resetDesigner();
+  const { s } = setup();
+  withFormations(s, 'Empty', 'Nub');
+  applyCall('Empty Right – Mesh');
+  show(s);
+  await user.click(button('Rename Empty'));
+  const dialog = await screen.findByRole('dialog', { name: 'Rename formation' });
+  const input = within(dialog).getByLabelText('Formation name');
+  expect(input).toHaveValue('Empty');
+  // Validation as for "Save as formation": another saved name is taken.
+  await user.clear(input);
+  await user.type(input, 'nub{Enter}');
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('This playbook already has a formation with that name.');
+  await user.clear(input);
+  await user.type(input, '  Spread  {Enter}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const card = within(formationsCard());
+  expect(card.getByRole('img', { name: 'Spread' })).toBeInTheDocument();
+  expect(card.queryByRole('img', { name: 'Empty' })).toBeNull();
+  expect(s.playbook.formations!.map((f) => f.name)).toEqual(['Spread', 'Nub']);
+  expect(s.playbook.plays.map((p) => p.formation)).toEqual(['Spread', 'Deuce']);
+  expect(designer().play.formation).toBe('Spread');
+  resetDesigner();
+});
+
+test('a case change of the same name is allowed', async () => {
+  const user = userEvent.setup();
+  const { s } = setup();
+  withFormations(s, 'Empty');
+  show(s);
+  await user.click(button('Rename Empty'));
+  const dialog = await screen.findByRole('dialog', { name: 'Rename formation' });
+  const input = within(dialog).getByLabelText('Formation name');
+  await user.clear(input);
+  await user.type(input, 'EMPTY');
+  await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(s.playbook.formations!.map((f) => f.name)).toEqual(['EMPTY']);
+});
+
+test('a read-only playbook lists formations without Rename', () => {
+  const { s } = setup();
+  withFormations(s, 'Empty');
+  s.readOnly = true;
+  show(s);
+  expect(within(formationsCard()).getByRole('img', { name: 'Empty' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Rename Empty' })).toBeNull();
 });

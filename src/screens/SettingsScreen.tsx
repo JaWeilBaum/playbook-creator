@@ -1,19 +1,27 @@
-import { CloudDownload, CloudUpload, Download, FolderGit2, Monitor, Moon, Plug, Sun, Unplug, Upload } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { CloudDownload, Pencil, CloudUpload, Download, FolderGit2, Monitor, Moon, Plug, Sun, Unplug, Upload } from 'lucide-react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useAppSession, useSessionContext } from '@/components/SessionProvider';
 import { useThemeContext } from '@/components/ThemeProvider';
+import { Field as FieldDiagram } from '@/components/field/Field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { formationNameError, resolveFormation } from '@/core/formation';
 import type { Choice, Conflict } from '@/core/merge';
+import { renameFormation } from '@/core/savedFormations';
 import type { Theme } from '@/hooks/useTheme';
-import { t } from '@/i18n/en';
+import { t, type TextKey } from '@/i18n/en';
 import { cn } from '@/lib/utils';
+import { formationRenamed } from '@/state/designer';
+import type { SavedFormation } from '@/types';
 
 type Tone = 'success' | 'error' | 'info';
 interface Pending { conflicts: Conflict[]; deletions: string[] }
@@ -26,6 +34,91 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
       {children}
       {hint && <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}
     </div>
+  );
+}
+
+/** "Rename" button and its name dialog for one saved formation (same rules as "Save as formation"). */
+function RenameFormationDialog({ from }: { from: string }) {
+  const session = useSessionContext();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(from);
+  const [error, setError] = useState<TextKey | null>(null);
+  const inputId = useId();
+  const errorId = useId();
+
+  const openChange = (next: boolean) => {
+    setOpen(next);
+    if (next) { setName(from); setError(null); }
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const to = name.trim();
+    const taken = (session.playbook.formations ?? []).map((f) => f.name).filter((n) => n !== from);
+    const err = formationNameError(to, taken);
+    if (err) { setError(`formation.error.${err}`); return; }
+    if (to !== from) {
+      session.edit((pb) => renameFormation(pb, from, to));
+      formationRenamed(from, to);
+    }
+    setOpen(false);
+    toast.success(t('formation.renamed'));
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={openChange}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" size="sm" aria-label={`${t('formation.rename')} ${from}`}>
+          <Pencil aria-hidden />{t('formation.rename')}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{t('formation.renameTitle')}</DialogTitle>
+            <DialogDescription>{t('formation.renameDetail')}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor={inputId}>{t('formation.name')}</Label>
+            <Input
+              id={inputId} value={name} autoComplete="off" aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
+              onChange={(e) => { setName(e.target.value); setError(null); }}
+            />
+            {error && <p id={errorId} role="alert" className="text-sm text-destructive">{t(error)}</p>}
+          </div>
+          <DialogFooter>
+            <DialogClose asChild><Button type="button" variant="outline">{t('formation.cancel')}</Button></DialogClose>
+            <Button type="submit">{t('formation.rename')}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The playbook's saved formations, each with a small diagram and a Rename button (not when read-only). */
+function FormationsCard({ formations, readOnly }: { formations: SavedFormation[]; readOnly: boolean }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('settings.formationsTitle')}</CardTitle>
+        <CardDescription>{t('settings.formationsHint')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {formations.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('settings.formationsEmpty')}</p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {formations.map((f) => (
+              <li key={f.name} className="flex items-center gap-3 rounded-md border p-2">
+                <FieldDiagram players={resolveFormation(f.name, 'R')} d={25} readOnly label={f.name} className="h-16 w-24 shrink-0" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{f.name}</span>
+                {!readOnly && <RenameFormationDialog from={f.name} />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -42,7 +135,7 @@ const THEMES = [
  */
 export function SettingsScreen() {
   const session = useSessionContext();
-  const { connected } = useAppSession();
+  const { connected, playbook, readOnly } = useAppSession();
   const { theme, setTheme } = useThemeContext();
   const id = useId();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -293,6 +386,8 @@ export function SettingsScreen() {
           />
         </CardContent>
       </Card>
+
+      <FormationsCard formations={playbook.formations ?? []} readOnly={readOnly} />
 
       <Card>
         <CardHeader>

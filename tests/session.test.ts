@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
+import { formationNames, setSavedFormations } from '../src/core/formation';
 import { emptyPlaybook, serializePlaybook } from '../src/core/playbook';
 import { Session } from '../src/state/session';
 import type { Play, Playbook } from '../src/types';
@@ -208,5 +209,27 @@ describe('Session history', () => {
   test('tagging with no history says so', async () => {
     const { s } = setup();
     await expect(s.tagLatest('x')).rejects.toThrow(/no saved version/i);
+  });
+});
+
+describe('Session and saved formations', () => {
+  afterEach(() => setSavedFormations(undefined));
+  const formations = [{
+    name: 'Empty',
+    players: { Q: { x: 0, y: -4 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } },
+  }];
+
+  test('importText with formations registers them', () => {
+    const { s } = setup();
+    expect(s.importText(serializePlaybook({ ...emptyPlaybook(), formations })).ok).toBe(true);
+    expect(formationNames()).toContain('Empty');
+    s.edit((pb) => { const { formations: _f, ...rest } = pb; return rest; });
+    expect(formationNames()).not.toContain('Empty');
+  });
+
+  test('load registers the formations of the file on GitHub', async () => {
+    const { s } = setup(serializePlaybook({ ...emptyPlaybook(), formations }));
+    expect((await s.load()).status).toBe('loaded');
+    expect(formationNames()).toContain('Empty');
   });
 });

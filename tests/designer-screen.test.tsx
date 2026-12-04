@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { setSavedFormations } from '@/core/formation';
 import { SessionProvider } from '@/components/SessionProvider';
 import { Toaster } from '@/components/ui/sonner';
 import { DesignerScreen } from '@/screens/DesignerScreen';
 import { parseCall } from '@/core/call';
 import { createPlay } from '@/core/play';
+import { emptyPlaybook, serializePlaybook } from '@/core/playbook';
 import { designer, openPlay, resetDesigner } from '@/state/designer';
 import { Session } from '@/state/session';
 import { FakeGithub, memoryStorage } from './helpers/fakeGithub';
@@ -19,6 +21,7 @@ function stubWidth(wide: boolean) {
   })));
 }
 
+afterEach(() => setSavedFormations(undefined));
 beforeEach(() => {
   resetDesigner();
   stubWidth(true);
@@ -232,6 +235,18 @@ test('number fields clamp to their range', async () => {
   expect(designer().play.qDepth).toBe(5);
   await enter(user, screen.getByRole('spinbutton', { name: 'QB depth (yd)' }), '4');
   expect(designer().play.qDepth).toBeUndefined();
+});
+
+test('QB depth shows the saved formation\'s own depth when none is stored', () => {
+  const session = new Session({ fetch: new FakeGithub().fetch, storage: memoryStorage() });
+  session.importText(serializePlaybook({ ...emptyPlaybook(), formations: [
+    { name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } },
+  ] }));
+  const r = parseCall('Empty Right – Mesh');
+  if (!r.ok) throw new Error(r.error);
+  openPlay(createPlay('p1', r.call));
+  open(session);
+  expect(screen.getByRole('spinbutton', { name: 'QB depth (yd)' })).toHaveValue(3);
 });
 
 test('dragging a handle marks the play custom; reset clears it', async () => {
@@ -454,4 +469,21 @@ test('under 1024px the side panels open as sheets', async () => {
   await click(user, 'Details');
   const details = await screen.findByRole('dialog', { name: 'Details' });
   expect(within(details).getByRole('list', { name: 'Assignments' })).toHaveTextContent('Z (S1): corner');
+});
+
+test('Save as formation dialog adds the formation to the select', async () => {
+  const { user, session } = open();
+  await click(user, 'Save as formation');
+  const dialog = await screen.findByRole('dialog');
+  const name = within(dialog).getByRole('textbox', { name: 'Formation name' });
+  await user.type(name, 'Deuce{Enter}');
+  expect(within(dialog).getByText('That word is already used in calls.')).toBeInTheDocument();
+  await user.clear(name);
+  await user.type(name, 'Nub');
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(session.playbook.formations?.map((f) => f.name)).toEqual(['Nub']);
+  expect(designer().play.formation).toBe('Nub');
+  await user.click(select('Formation'));
+  expect(await screen.findByRole('option', { name: 'Nub' })).toBeInTheDocument();
 });

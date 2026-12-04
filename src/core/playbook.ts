@@ -1,4 +1,5 @@
 import type { Playbook } from '../types';
+import { builtInFormationNames, formationNameError } from './formation';
 
 export const SCHEMA_VERSION = 2;
 
@@ -69,6 +70,10 @@ export type ParseResult =
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
+const PLAYER_IDS = ['Q', 'C', 'X', 'Y', 'Z'] as const;
+const isPt = (v: unknown): boolean => isObj(v) && typeof v.x === 'number' && typeof v.y === 'number';
+const isValidPlayers = (v: unknown): boolean => isObj(v) && PLAYER_IDS.every((id) => isPt(v[id]));
+
 /** Returns an error message, or null when the structure is valid. */
 export function validatePlaybook(d: unknown): string | null {
   if (!isObj(d)) return 'The file is not a playbook object.';
@@ -79,6 +84,18 @@ export function validatePlaybook(d: unknown): string | null {
   if (!Array.isArray(d.plays) || !Array.isArray(d.defense) || !Array.isArray(d.log)) {
     return 'plays, defense and log must be lists.';
   }
+  const savedNames: string[] = [];
+  if (d.formations !== undefined) {
+    if (!Array.isArray(d.formations)) return 'formations must be a list.';
+    for (const f of d.formations) {
+      if (!isObj(f) || typeof f.name !== 'string' || !isValidPlayers(f.players)) {
+        return 'A saved formation is missing its name or player positions.';
+      }
+      if (formationNameError(f.name, savedNames) !== null) return `Invalid saved formation name: ${f.name}`;
+      savedNames.push(f.name);
+    }
+  }
+  const known = new Set([...builtInFormationNames(), ...savedNames]);
   const seen = new Set<string>();
   for (const p of d.plays) {
     if (!isObj(p) || typeof p.id !== 'string' || !p.id || typeof p.name !== 'string' || typeof p.formation !== 'string') {
@@ -86,6 +103,9 @@ export function validatePlaybook(d: unknown): string | null {
     }
     if (seen.has(p.id)) return `Duplicate play id: ${p.id}`;
     seen.add(p.id);
+    // Drawn plays carry their own positions; every other play is built from a named formation.
+    const drawn = isObj(p.source) && p.source.kind === 'custom';
+    if (!drawn && !known.has(p.formation)) return `Play ${p.id} uses an unknown formation: ${p.formation}`;
   }
   return null;
 }

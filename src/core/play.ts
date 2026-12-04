@@ -1,6 +1,6 @@
 import { formatCall, type CallFields } from './call';
 import { applyTags, conceptById, resolveConcept, resolveDigits } from './concept';
-import { resolveFormation } from './formation';
+import { formationQDepth, resolveFormation } from './formation';
 import { resolveRun, runById } from './runs';
 import type { Assignment, Exchange, Play, Playbook } from '../types';
 
@@ -51,7 +51,7 @@ export function createPlay(id: string, c: CallFields, qDepth?: number): Play {
   if (c.tempo) play.tempo = c.tempo;
   if (c.modifier) play.modifier = c.modifier;
   if (c.motion) play.motion = c.motion;
-  if (qDepth !== undefined && qDepth !== 4) play.qDepth = qDepth;
+  if (qDepth !== undefined && qDepth !== formationQDepth(c.formation)) play.qDepth = qDepth;
   const g = generate(play);
   if (g.motion && !play.motion) play.motion = g.motion;
   play.assignments = g.assignments;
