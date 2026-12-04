@@ -437,3 +437,63 @@ describe('<Field> presses whose target goes away', () => {
     expect(onPlayerTap.mock.calls).toEqual([['X']]);
   });
 });
+
+describe('<Field> motion handles', () => {
+  const motionHandles = (c: HTMLElement) => c.querySelectorAll('.motion-handle');
+
+  test('drawn only with onMotionPointMove: one per motion point after the set position, dashed', () => {
+    const { container, rerender } = render(<Field players={players} d={25} geometry={geometry} onPointMove={() => {}} />);
+    expect(motionHandles(container)).toHaveLength(0);
+    rerender(<Field players={players} d={25} geometry={geometry} onMotionPointMove={() => {}} />);
+    expect(motionHandles(container)).toHaveLength(1);
+    const h = container.querySelector('.motion-handle[data-motion-index="1"]')!;
+    expect(h.getAttribute('cx')).toBe('3');
+    expect(h.getAttribute('cy')).toBe('1');
+    expect(h.getAttribute('stroke-dasharray')).not.toBeNull();
+    expect(container.querySelectorAll('.handle')).toHaveLength(0); // no route handles without onPointMove
+    rerender(<Field players={players} d={25} geometry={geometry} onMotionPointMove={() => {}} readOnly />);
+    expect(motionHandles(container)).toHaveLength(0);
+  });
+
+  test('dragging a motion handle reports its index and field coordinates, as one drag', () => {
+    const onMotionPointMove = vi.fn();
+    const onDragStart = vi.fn();
+    const onDragEnd = vi.fn();
+    const { container } = render(
+      <Field players={players} d={25} geometry={geometry} onMotionPointMove={onMotionPointMove} onDragStart={onDragStart} onDragEnd={onDragEnd} />,
+    );
+    identityCtm(container.querySelector('svg')!);
+    const h = container.querySelector('.motion-handle[data-motion-index="1"]')!;
+    fireEvent.pointerDown(h, { pointerId: 1, clientX: 3, clientY: 1 });
+    expect(onDragStart).toHaveBeenCalledTimes(1);
+    fireEvent.pointerMove(h, { pointerId: 1, clientX: 1, clientY: 2 });
+    expect(onMotionPointMove).toHaveBeenLastCalledWith(1, { x: 1, y: -2 });
+    fireEvent.pointerUp(h, { pointerId: 1, clientX: 1, clientY: 2 });
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+
+  test('a tap on a motion handle moves nothing and taps nothing else', () => {
+    const onMotionPointMove = vi.fn();
+    const onFieldTap = vi.fn();
+    const onPointTap = vi.fn();
+    const { container } = render(
+      <Field players={players} d={25} geometry={geometry} onMotionPointMove={onMotionPointMove} onFieldTap={onFieldTap} onPointTap={onPointTap} />,
+    );
+    identityCtm(container.querySelector('svg')!);
+    const h = container.querySelector('.motion-handle')!;
+    fireEvent.pointerDown(h, { pointerId: 1, clientX: 3, clientY: 1 });
+    fireEvent.pointerUp(h, { pointerId: 1, clientX: 3, clientY: 1 });
+    expect(onMotionPointMove).not.toHaveBeenCalled();
+    expect(onFieldTap).not.toHaveBeenCalled();
+    expect(onPointTap).not.toHaveBeenCalled();
+  });
+
+  test('a motion drag ends when its handles go away', () => {
+    const onDragEnd = vi.fn();
+    const { container, rerender } = render(<Field players={players} d={25} geometry={geometry} onMotionPointMove={() => {}} onDragEnd={onDragEnd} />);
+    identityCtm(container.querySelector('svg')!);
+    fireEvent.pointerDown(container.querySelector('.motion-handle')!, { pointerId: 1, clientX: 3, clientY: 1 });
+    rerender(<Field players={players} d={25} geometry={geometry} onPointMove={() => {}} onDragEnd={onDragEnd} />);
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+});

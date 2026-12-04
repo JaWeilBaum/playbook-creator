@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { clearRoute, removeRoutePoint, setCarrier, setRouteEnd } from '@/core/draw';
+import { clearMotion, clearRoute, removeMotionPoint, removeRoutePoint, setCarrier, setRouteEnd } from '@/core/draw';
 import { buildPaths } from '@/core/geometry';
 import { t } from '@/i18n/en';
 import { designer, select, setPlay, useDesigner } from '@/state/designer';
@@ -47,6 +47,8 @@ export function DrawPanel() {
   const route = useMemo(() => (selected ? buildPaths(play, spot).routes[selected.player] : undefined), [play, spot, selected]);
   const player = selected?.player;
   const points = route ? route.points.length - 1 : 0;
+  const inMotion = !!player && play.motion?.player === player;
+  const motionPoints = inMotion ? play.motion!.path?.length ?? 0 : 0;
 
   return (
     <section aria-labelledby={headingId} className="grid gap-3 border-b py-4">
@@ -95,6 +97,20 @@ export function DrawPanel() {
               <Eraser />{t('designer.draw.clearRoute')}
             </Button>
           </div>
+          {inMotion && (
+            <div className="grid gap-2">
+              <span className="text-xs font-medium text-muted-foreground">{t('designer.draw.motion')}</span>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" disabled={motionPoints === 0}
+                  onClick={() => setPlay((p) => removeMotionPoint(p, motionPoints))}>
+                  <Undo />{t('designer.draw.removeLastMotion')}
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setPlay(clearMotion)}>
+                  <Eraser />{t('designer.draw.clearMotion')}
+                </Button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>
