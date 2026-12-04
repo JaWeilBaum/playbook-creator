@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { setSavedFormations } from '@/core/formation';
+import { resolveFormation, setSavedFormations } from '@/core/formation';
+import { buildPaths } from '@/core/geometry';
 import { parseCall } from '@/core/call';
 import { createPlay, playCall } from '@/core/play';
 import { Session } from '@/state/session';
 import {
-  applyCall, beginEdit, changeCall, designer, endEdit, flip, newPlay, openPlay, redo, resetDesigner, resetRoutes, savePlay, setAdviceRow, setBlitz,
+  applyCall, beginEdit, changeCall, designer, endEdit, flip, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
   setPlay, setQDepth, setSpot, subscribe, undo, useDesigner,
 } from '@/state/designer';
 import { movePlayer } from '@/core/edit';
@@ -231,4 +232,47 @@ test('setQDepth: the saved formation\'s Q depth is the default and is not stored
   setQDepth(3);
   expect(designer().play.qDepth).toBeUndefined();
   expect('qDepth' in designer().play).toBe(false);
+});
+
+test('saves the dragged alignment as a Right formation', () => {
+  const session = newSession();
+  setPlay((p) => movePlayer(p, 'X', { x: 9, y: -1 }));
+  setQDepth(3.5);
+  const drawn = buildPaths(designer().play).players;
+  expect(saveFormation(session, 'Nub')).toEqual({ ok: true });
+  expect(session.playbook.formations).toEqual([{ name: 'Nub', players: drawn }]);
+  const p = designer().play;
+  expect(p.formation).toBe('Nub');
+  expect(p.modifier).toBeUndefined();
+  expect(p.alignment).toBeUndefined();
+  expect(p.qDepth).toBeUndefined();
+  expect(buildPaths(p).players).toEqual(drawn);
+  undo();
+  expect(designer().play.formation).toBe('Deuce');
+  expect(designer().play.qDepth).toBe(3.5);
+});
+
+test('saving from a Left play stores mirrored positions and the play still looks identical', () => {
+  const session = newSession();
+  applyCall('Trips Wide Left – Flood');
+  setPlay((p) => movePlayer(p, 'C', { x: 2, y: -2 }));
+  const before = buildPaths(designer().play).players;
+  expect(saveFormation(session, 'Spread')).toEqual({ ok: true });
+  const stored = session.playbook.formations![0]!.players;
+  expect(stored.C).toEqual({ x: -2, y: -2 });
+  expect(resolveFormation('Spread', 'L')).toEqual(before);
+  expect(designer().play.strength).toBe('L');
+  expect(buildPaths(designer().play).players).toEqual(before);
+});
+
+test('rejects a taken name', () => {
+  const session = newSession();
+  expect(saveFormation(session, 'Nub')).toEqual({ ok: true });
+  expect(saveFormation(session, 'nub')).toEqual({ ok: false, error: 'formation.error.taken' });
+  expect(saveFormation(session, 'Deuce')).toEqual({ ok: false, error: 'formation.error.reserved' });
+  expect(saveFormation(session, '')).toEqual({ ok: false, error: 'formation.error.empty' });
+  expect(saveFormation(session, 'My Set')).toEqual({ ok: false, error: 'formation.error.format' });
+  expect(session.playbook.formations).toHaveLength(1);
+  session.readOnly = true;
+  expect(saveFormation(session, 'Other')).toEqual({ ok: false, error: 'designer.readOnly' });
 });

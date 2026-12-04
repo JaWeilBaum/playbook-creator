@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { parseCall, type CallFields } from '../core/call';
-import { allowedModifiers, formationQDepth } from '../core/formation';
+import { allowedModifiers, formationNameError, formationQDepth, mirror } from '../core/formation';
+import { buildPaths } from '../core/geometry';
+import type { TextKey } from '../i18n/en';
 import { createPlay, flipPlay, nextPlayId, playCall, regenerate } from '../core/play';
 import { needsJetMotion } from '../core/runs';
-import type { Play } from '../types';
+import type { Play, SavedFormation } from '../types';
 import type { Session } from './session';
 
 /** Blitz preview on the designer field: which side(s) show the hot-rule routes. */
@@ -132,7 +134,10 @@ function fieldsOf(p: Play): CallFields {
 
 /** Rebuild the play from changed call fields. Hand edits are dropped; the read text stays unless `resetRead` (the concept changed). */
 export function changeCall(patch: Partial<CallFields>, resetRead = false): void {
-  const current = state.play;
+  commit(rebuilt(state.play, patch, resetRead));
+}
+
+function rebuilt(current: Play, patch: Partial<CallFields>, resetRead: boolean): Play {
   const f = { ...fieldsOf(current), ...patch };
   // Motion that a Jet-based run added for itself goes away when the play no longer needs it.
   const wasJetRun = current.source.kind === 'run' && needsJetMotion(current.source.id);
@@ -147,7 +152,7 @@ export function changeCall(patch: Partial<CallFields>, resetRead = false): void 
   }
   if (resetRead) { merged.read = next.read; merged.launch = next.launch; merged.beats = next.beats; }
   delete merged.alignment; // a structural change starts from the generated alignment again
-  commit(merged);
+  return merged;
 }
 
 /** Parse a typed call and apply it. A typed call is the whole truth: anything it leaves out (tempo, modifier, motion) is cleared. */
@@ -181,4 +186,21 @@ export function savePlay(session: Session): { ok: true; id: string } | { ok: fal
   update({ play: saved });
   session.edit((pb) => ({ ...pb, plays: [...pb.plays.filter((p) => p.id !== saved.id), saved] }));
   return { ok: true, id };
+}
+
+/**
+ * Save the play's current alignment (with its QB depth) as a new formation in the session's playbook,
+ * stored in the Right orientation, and switch the play to it. The play looks the same afterwards; one undo step.
+ */
+export function saveFormation(session: Session, name: string): { ok: true } | { ok: false; error: TextKey } {
+  if (session.readOnly) return { ok: false, error: 'designer.readOnly' };
+  const err = formationNameError(name, (session.playbook.formations ?? []).map((f) => f.name));
+  if (err) return { ok: false, error: `formation.error.${err}` };
+  const current = state.play;
+  const drawn = buildPaths(current).players;
+  const formation: SavedFormation = { name, players: current.strength === 'L' ? mirror(drawn) : drawn };
+  session.edit((pb) => ({ ...pb, formations: [...(pb.formations ?? []), formation] }));
+  const { qDepth: _drawnDepth, ...rest } = current; // the new formation carries the depth as its default
+  commit(rebuilt(rest, { formation: name, modifier: undefined }, false));
+  return { ok: true };
 }

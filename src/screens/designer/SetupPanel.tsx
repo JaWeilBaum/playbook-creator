@@ -1,12 +1,21 @@
-import { TriangleAlert } from 'lucide-react';
+import { BookmarkPlus, TriangleAlert } from 'lucide-react';
+import { useId, useState, type FormEvent } from 'react';
+import { toast } from 'sonner';
+import { useSessionContext } from '@/components/SessionProvider';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { CONCEPTS } from '@/core/concept';
 import { allowedModifiers, formationNames, formationQDepth } from '@/core/formation';
 import { MOTIONS } from '@/core/motion';
 import { playWarnings } from '@/core/play';
 import { ROUTES } from '@/core/routes';
 import { RUNS } from '@/core/runs';
-import { t } from '@/i18n/en';
-import { changeCall, setPlay, setQDepth, useDesigner } from '@/state/designer';
+import { t, type TextKey } from '@/i18n/en';
+import { changeCall, saveFormation, setPlay, setQDepth, useDesigner } from '@/state/designer';
 import type { Id, Modifier, Play, Side } from '@/types';
 import { GroupHeading, Labelled, NumberInput, SelectField } from './controls';
 
@@ -16,6 +25,56 @@ const LAUNCHES: Play['launch'][] = ['Quick', 'Drop', 'Sprint', 'Boot'];
 type Motion = (typeof MOTIONS)[number];
 const pairs = (xs: readonly string[]) => xs.map((x) => [x, x] as const);
 const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+
+/** "Save as formation" button and its name dialog. */
+function SaveFormationDialog() {
+  const session = useSessionContext();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [error, setError] = useState<TextKey | null>(null);
+  const inputId = useId();
+  const errorId = useId();
+
+  const openChange = (next: boolean) => {
+    setOpen(next);
+    if (next) { setName(''); setError(null); }
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const r = saveFormation(session, name.trim());
+    if (!r.ok) { setError(r.error); return; }
+    setOpen(false);
+    toast.success(t('formation.saved'));
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={openChange}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" size="sm" className="justify-self-start"><BookmarkPlus />{t('formation.saveAs')}</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{t('formation.saveAs')}</DialogTitle>
+            <DialogDescription>{t('formation.saveAsDetail')}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor={inputId}>{t('formation.name')}</Label>
+            <Input
+              id={inputId} value={name} autoComplete="off" aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
+              onChange={(e) => { setName(e.target.value); setError(null); }}
+            />
+            {error && <p id={errorId} role="alert" className="text-sm text-destructive">{t(error)}</p>}
+          </div>
+          <DialogFooter>
+            <DialogClose asChild><Button type="button" variant="outline">{t('formation.cancel')}</Button></DialogClose>
+            <Button type="submit">{t('formation.save')}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** Left panel: formation, play (concept / digits / run), motion, tags and launch. */
 export function SetupPanel() {
@@ -47,6 +106,7 @@ export function SetupPanel() {
         <Labelled label={t('designer.qDepth')}>
           {(id) => <NumberInput id={id} min={3} max={5} step={0.5} value={play.qDepth ?? formationQDepth(play.formation)} onCommit={(v) => setQDepth(v!)} />}
         </Labelled>
+        <SaveFormationDialog />
       </section>
 
       <section className="grid gap-3">

@@ -470,3 +470,20 @@ test('under 1024px the side panels open as sheets', async () => {
   const details = await screen.findByRole('dialog', { name: 'Details' });
   expect(within(details).getByRole('list', { name: 'Assignments' })).toHaveTextContent('Z (S1): corner');
 });
+
+test('Save as formation dialog adds the formation to the select', async () => {
+  const { user, session } = open();
+  await click(user, 'Save as formation');
+  const dialog = await screen.findByRole('dialog');
+  const name = within(dialog).getByRole('textbox', { name: 'Formation name' });
+  await user.type(name, 'Deuce{Enter}');
+  expect(within(dialog).getByText('That word is already used in calls.')).toBeInTheDocument();
+  await user.clear(name);
+  await user.type(name, 'Nub');
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(session.playbook.formations?.map((f) => f.name)).toEqual(['Nub']);
+  expect(designer().play.formation).toBe('Nub');
+  await user.click(select('Formation'));
+  expect(await screen.findByRole('option', { name: 'Nub' })).toBeInTheDocument();
+});
