@@ -13,9 +13,8 @@ import { Field } from '@/components/field/Field';
 import { PlayCardPrint } from '@/components/print/PlayCardPrint';
 import { printView } from '@/components/print/printView';
 import { useAppSession, useSessionContext } from '@/components/SessionProvider';
-import { formationNames } from '@/core/formation';
 import { buildPaths } from '@/core/geometry';
-import { counterCopy, deletePlay, duplicatePlay, filterPlays, mirrorCopy, type Filters } from '@/core/library';
+import { counterCopy, deletePlay, duplicatePlay, filterPlays, formationFilterOptions, mirrorCopy, type Filters } from '@/core/library';
 import { playCall } from '@/core/play';
 import { CATEGORIES, categoryLabel } from '@/data/categories';
 import { t } from '@/i18n/en';
@@ -93,7 +92,7 @@ export function PlaybookScreen() {
               <FilterSelect label={t('playbook.category')} value={filters.category} onChange={set('category')}
                 options={CATEGORIES.map((c) => [c.id, c.label])} />
               <FilterSelect label={t('playbook.formation')} value={filters.formation} onChange={set('formation')}
-                options={formationNames().map((n) => [n, n])} />
+                options={formationFilterOptions(playbook.plays).map((n) => [n, n])} />
               <FilterSelect label={t('playbook.beat')} value={filters.beat} onChange={set('beat')}
                 options={beats.map((b) => [b, b])} />
             </div>

@@ -1,3 +1,4 @@
+import { formationNames } from './formation';
 import { flipPlay, isDrawn, nextPlayId, playCall } from './play';
 import type { Play, Playbook } from '../types';
 
@@ -10,6 +11,14 @@ export function filterPlays(plays: Play[], f: Filters): Play[] {
     (!f.formation || p.formation === f.formation) &&
     (!f.beat || p.beats.includes(f.beat)) &&
     (!text || p.name.toLowerCase().includes(text) || playCall(p).toLowerCase().includes(text)));
+}
+
+/** Formation filter choices: every known formation, then (sorted) labels only plays use, e.g. a deleted "started from". */
+export function formationFilterOptions(plays: Play[]): string[] {
+  const known = formationNames();
+  const have = new Set(known);
+  const extra = [...new Set(plays.map((p) => p.formation))].filter((n) => !have.has(n)).sort((a, b) => a.localeCompare(b));
+  return [...known, ...extra];
 }
 
 type Result = { playbook: Playbook; id: string };

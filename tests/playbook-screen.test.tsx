@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SessionProvider } from '@/components/SessionProvider';
 import { parseCall } from '@/core/call';
+import { freezePlay } from '@/core/draw';
 import { createPlay } from '@/core/play';
 import { emptyPlaybook } from '@/core/playbook';
 import { PlaybookScreen } from '@/screens/PlaybookScreen';
@@ -158,4 +159,11 @@ test('prints the shown plays as cards, sorted by wristband number, 2 per A4 or 1
   expect(printed[1]!.page).toContain('A5 landscape');
   act(() => { window.dispatchEvent(new Event('afterprint')); });
   await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+});
+
+test('the formation filter offers a deleted formation that drawn plays still name', async () => {
+  const drawn = { ...freezePlay(mk('p003', 'Deuce Right – Smash')), formation: 'Gone', name: 'Banana' };
+  const { user } = open([...defaultPlays(), drawn]);
+  await pick(user, 'Formation', 'Gone');
+  expect(cards()).toEqual(['Banana']);
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { parseCall } from '../src/core/call';
-import { counterCopy, deletePlay, duplicatePlay, filterPlays, mirrorCopy } from '../src/core/library';
+import { counterCopy, deletePlay, duplicatePlay, filterPlays, formationFilterOptions, mirrorCopy } from '../src/core/library';
+import { formationNames } from '../src/core/formation';
 import { freezePlay } from '../src/core/draw';
 import { createPlay } from '../src/core/play';
 import { emptyPlaybook } from '../src/core/playbook';
@@ -57,6 +58,14 @@ describe('duplicate / mirror / counter', () => {
   });
   test('unknown id throws', () => {
     expect(() => duplicatePlay(pb(), 'nope')).toThrow();
+  });
+});
+
+describe('formationFilterOptions', () => {
+  test('every known formation, then labels only plays use (a deleted "started from"), sorted', () => {
+    const drawn = (id: string, formation: string) => ({ ...freezePlay(mk(id, 'Deuce Right – Mesh')), formation });
+    const plays = [drawn('p1', 'Zeta'), drawn('p2', 'Alpha'), drawn('p3', 'Zeta'), mk('p4', 'Deuce Right – Mesh')];
+    expect(formationFilterOptions(plays)).toEqual([...formationNames(), 'Alpha', 'Zeta']);
   });
 });
 
