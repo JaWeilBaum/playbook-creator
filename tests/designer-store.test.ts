@@ -7,8 +7,9 @@ import { parseCall } from '@/core/call';
 import { createPlay, isDrawn, playCall } from '@/core/play';
 import { freezePlay } from '@/core/draw';
 import { Session } from '@/state/session';
+import type { Play } from '@/types';
 import {
-  applyCall, beginEdit, changeCall, designer, endEdit, enterDraw, flip, leaveDraw, formationRenamed, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
+  applyCall, beginEdit, changeCall, designer, endEdit, enterDraw, flip, leaveDraw, formationDeleted, formationRenamed, newPlay, openPlay, redo, resetDesigner, resetRoutes, saveFormation, savePlay, setAdviceRow, setBlitz,
   select, setName, setPlay, setQDepth, setSpot, setTool, subscribe, undo, useDesigner,
 } from '@/state/designer';
 import { movePlayer } from '@/core/edit';
@@ -299,6 +300,34 @@ test('formationRenamed points the designer play and its undo history at the new 
 test('formationRenamed leaves a play on another formation as it is', () => {
   const before = designer().play;
   formationRenamed('Empty', 'Spread');
+  expect(designer().play).toBe(before);
+  expect(designer().canUndo).toBe(false);
+});
+
+test('formationDeleted freezes the designer play and its undo history on that formation, so they look the same', () => {
+  const list = [{ name: 'Empty', players: { Q: { x: 0, y: -3 }, C: { x: 0, y: 0 }, X: { x: -12, y: 0 }, Y: { x: 6, y: 0 }, Z: { x: 12, y: 0 } } }];
+  setSavedFormations(list);
+  applyCall('Empty Right – Mesh');
+  const right = designer().play;
+  flip();
+  const left = designer().play;
+  const looks = (p: Play) => buildPaths(p, 25).players;
+  const before = [looks(right), looks(left)];
+  formationDeleted('Empty', list);
+  setSavedFormations(undefined); // the session drops it from the registry
+  expect(isDrawn(designer().play)).toBe(true);
+  expect(looks(designer().play)).toEqual(before[1]);
+  undo();
+  expect(isDrawn(designer().play)).toBe(true);
+  expect(looks(designer().play)).toEqual(before[0]);
+  undo(); // the Deuce draft is untouched
+  expect(designer().play.formation).toBe('Deuce');
+  expect(isDrawn(designer().play)).toBe(false);
+});
+
+test('formationDeleted leaves a play on another formation as it is', () => {
+  const before = designer().play;
+  formationDeleted('Empty', []);
   expect(designer().play).toBe(before);
   expect(designer().canUndo).toBe(false);
 });

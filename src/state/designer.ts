@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { parseCall, type CallFields } from '../core/call';
 import { freezePlay } from '../core/draw';
-import { allowedModifiers, formationNameError, formationNames, formationQDepth, mirror } from '../core/formation';
+import { allowedModifiers, formationNameError, formationNames, formationQDepth, mirror, withSavedFormations } from '../core/formation';
 import { buildPaths } from '../core/geometry';
 import { t, type TextKey } from '../i18n/en';
 import { createPlay, flipPlay, isDrawn, nextPlayId, playCall, regenerate } from '../core/play';
@@ -134,6 +134,19 @@ export function formationRenamed(from: string, to: string): void {
   future = future.map(re);
   const play = re(state.play);
   if (play !== state.play) update({ play });
+}
+/**
+ * Saved formation `name` was deleted (`formations`: the playbook's list before the delete). The designer play and its
+ * undo history, where they are generated plays on it, become drawn plays that look the same.
+ */
+export function formationDeleted(name: string, formations: SavedFormation[]): void {
+  withSavedFormations(formations, () => {
+    const fr = (p: Play): Play => (!isDrawn(p) && p.formation === name ? freezePlay(p, state.spot) : p);
+    past = past.map(fr);
+    future = future.map(fr);
+    const play = fr(state.play);
+    if (play !== state.play) update({ play });
+  });
 }
 export const setSpot = (spot: number): void => update({ spot });
 export const setBlitz = (blitz: Blitz): void => update({ blitz });

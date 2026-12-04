@@ -1,5 +1,5 @@
-import { CloudDownload, Pencil, CloudUpload, Download, FolderGit2, Monitor, Moon, Plug, Sun, Unplug, Upload } from 'lucide-react';
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { CloudDownload, Pencil, Trash2, CloudUpload, Download, FolderGit2, Monitor, Moon, Plug, Sun, Unplug, Upload } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useAppSession, useSessionContext } from '@/components/SessionProvider';
 import { useThemeContext } from '@/components/ThemeProvider';
@@ -15,12 +15,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { formationNameError, resolveFormation } from '@/core/formation';
+import { playCall } from '@/core/play';
 import type { Choice, Conflict } from '@/core/merge';
-import { renameFormation } from '@/core/savedFormations';
+import { deleteFormation, playsUsingFormation, renameFormation } from '@/core/savedFormations';
 import type { Theme } from '@/hooks/useTheme';
 import { t, type TextKey } from '@/i18n/en';
 import { cn } from '@/lib/utils';
-import { formationRenamed } from '@/state/designer';
+import { formationDeleted, formationRenamed } from '@/state/designer';
 import type { SavedFormation } from '@/types';
 
 type Tone = 'success' | 'error' | 'info';
@@ -95,12 +96,64 @@ function RenameFormationDialog({ from }: { from: string }) {
   );
 }
 
-/** The playbook's saved formations, each with a small diagram and a Rename button (not when read-only). */
+/**
+ * "Delete" button and its confirm dialog for one saved formation. When plays use it, the dialog lists them (by call):
+ * they are frozen into drawn plays that look the same.
+ */
+function DeleteFormationDialog({ name, onDeleted }: { name: string; onDeleted: () => void }) {
+  const session = useSessionContext();
+  const { playbook } = useAppSession();
+  const using = playsUsingFormation(playbook, name);
+  const count = using.length === 1 ? t('formation.deleteUsedOne') : t('formation.deleteUsedOther').replace('{n}', String(using.length));
+
+  const confirm = () => {
+    const before = session.playbook.formations ?? [];
+    session.edit((pb) => deleteFormation(pb, name));
+    formationDeleted(name, before);
+    toast.success(t('formation.deleted'));
+    onDeleted();
+  };
+
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" size="sm" aria-label={`${t('formation.delete')} ${name}`}>
+          <Trash2 aria-hidden />{t('formation.delete')}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('formation.deleteTitle').replace('{name}', name)}</DialogTitle>
+          <DialogDescription>
+            {using.length === 0 ? t('formation.deleteUnused') : `${count} ${t('formation.deleteUsedDetail')}`}
+          </DialogDescription>
+        </DialogHeader>
+        {using.length > 0 && (
+          <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-sm">
+            {using.map((p) => <li key={p.id}>{playCall(p)}</li>)}
+          </ul>
+        )}
+        <DialogFooter>
+          <DialogClose asChild><Button type="button" variant="outline">{t('formation.cancel')}</Button></DialogClose>
+          <DialogClose asChild>
+            <Button type="button" variant="destructive" onClick={confirm}>{t('formation.delete')}</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The playbook's saved formations, each with a small diagram and Rename and Delete buttons (not when read-only). */
 function FormationsCard({ formations, readOnly }: { formations: SavedFormation[]; readOnly: boolean }) {
+  const titleRef = useRef<HTMLDivElement>(null);
+  const [deleted, setDeleted] = useState(0);
+  // A deleted formation takes its Delete button with it: focus the card title (after the dialog has closed).
+  useEffect(() => { if (deleted) titleRef.current?.focus(); }, [deleted]);
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('settings.formationsTitle')}</CardTitle>
+        <CardTitle ref={titleRef} tabIndex={-1} className="outline-none">{t('settings.formationsTitle')}</CardTitle>
         <CardDescription>{t('settings.formationsHint')}</CardDescription>
       </CardHeader>
       <CardContent>
@@ -113,6 +166,7 @@ function FormationsCard({ formations, readOnly }: { formations: SavedFormation[]
                 <FieldDiagram players={resolveFormation(f.name, 'R')} d={25} readOnly label={f.name} className="h-16 w-24 shrink-0" />
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{f.name}</span>
                 {!readOnly && <RenameFormationDialog from={f.name} />}
+                {!readOnly && <DeleteFormationDialog name={f.name} onDeleted={() => setDeleted((n) => n + 1)} />}
               </li>
             ))}
           </ul>
